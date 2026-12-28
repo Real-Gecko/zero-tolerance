@@ -60,7 +60,8 @@ Get the zip for your system from [Releases](../../releases):
 The original pad is the arrows (or the gamepad's D-pad), Z/X/C (South/West/East) and
 Enter. Everything else is a separate PC control that works only in gameplay.
 
-Escape opens the pause menu and releases the mouse, a click captures it again.
+Escape opens the pause menu and releases the mouse, a click captures it again. The menu also
+switches HD textures and looking up and down.
 
 ## Command line
 

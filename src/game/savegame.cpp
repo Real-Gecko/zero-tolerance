@@ -3,6 +3,7 @@
 
 #include "display.hpp"
 #include "game.hpp"
+#include "textures.hpp"
 
 #include "../host.hpp"
 
@@ -178,9 +179,20 @@ int take_load() {
 int run_pause_menu() {
     int sel = 0;
     for (;;) {
-        sel = choose("PAUSED", {"SAVE", "LOAD", "QUIT TO TITLE"}, any_save() ? 7 : 5, sel);
+        sel = choose("PAUSED",
+                     {"SAVE", "LOAD", textures::hd() ? "TEXTURES: HD" : "TEXTURES: CLASSIC",
+                      host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF", "QUIT TO TITLE"},
+                     any_save() ? 0x1F : 0x1D, sel);
         if (sel < 0) break;
-        if (sel == 2) return 1;
+        if (sel == 4) return 1;
+        if (sel == 2) {
+            textures::set_hd(!textures::hd());
+            continue;
+        }
+        if (sel == 3) {
+            host::set_look(!host::look());
+            continue;
+        }
         uint32_t enabled = sel == 0 ? 15 : saved_slots();
         int slot = choose(sel == 0 ? "SAVE TO" : "LOAD FROM", slot_labels(), enabled, sel == 0 ? 0 : first(enabled));
         if (slot < 0) continue;

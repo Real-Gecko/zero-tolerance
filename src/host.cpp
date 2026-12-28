@@ -230,6 +230,13 @@ void menu_show(const std::string& title, const std::vector<std::string>& items, 
 
 void menu_hide() { menu_on = false; }
 
+bool look() { return look_on; }
+
+void set_look(bool on) {
+    look_on = on;
+    if (!on) game::hires::view_pitch = 0;
+}
+
 bool take_menu_request() {
     bool r = esc_requested;
     esc_requested = false;
@@ -578,8 +585,7 @@ void frame() {
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F2)
                 game::textures::set_hd(!game::textures::hd()); // HD / classic graphics
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F3) {
-                look_on = !look_on; // off also levels the view
-                game::hires::view_pitch = 0;
+                set_look(!look_on);
             }
             // Mouse look captures the mouse; Escape releases it, a click takes it
             // back (that click does not fire).
