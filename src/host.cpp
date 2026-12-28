@@ -181,7 +181,9 @@ bool init(const Options& o) {
     }
     if (!opt.headless) {
         if (!SDL_CreateWindowAndRenderer("Zero Tolerance", 320 * opt.scale, 224 * opt.scale,
-                                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN, &window, &renderer)) {
+                                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN |
+                                             SDL_WINDOW_HIGH_PIXEL_DENSITY,
+                                         &window, &renderer)) {
             std::fprintf(stderr, "window: %s\n", SDL_GetError());
             return false;
         }
@@ -339,11 +341,11 @@ static bool back_sprite(uint16_t entry) {
 }
 static bool front_sprite(uint16_t entry) { return !weapon_sprite(entry) && (entry & 0x8000); }
 
-// The 3D view (game::hires) at the window's resolution, capped at 1920 columns
+// The 3D view (game::hires) at the window's resolution, capped at 3840 columns
 // (classic: twice the original), as many rows as the window's aspect needs,
 // over the backdrop.
 static void draw_view(int w, int h) {
-    int vw = game::textures::hd() ? std::clamp(w, 1, 1920) : int(std::lround(512 * game::hires::shown.tan));
+    int vw = game::textures::hd() ? std::clamp(w, 1, 3840) : int(std::lround(512 * game::hires::shown.tan));
     int vh = std::max(1, int(std::lround(double(vw) * h / std::max(1, w))));
     static std::vector<uint32_t> argb;
     static int tw = 0, th = 0;
