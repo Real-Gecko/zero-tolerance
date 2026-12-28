@@ -15,7 +15,7 @@ static int patch[16];
 static int rate[16];
 static bool restored_on = true;
 
-// CM-32L rhythm keys for the effects the game's code shows a use for.
+// CM-32L rhythm keys (the SC-55 follows them) for the effects the game's code shows a use for.
 static int cm32l_key(const std::string& name) {
     static const std::map<std::string, int> keys = {
         // punches: swing and grenade throw, wall, hits on enemies
@@ -60,17 +60,69 @@ void stop_all() {
 void set_restored(bool on) { restored_on = on; }
 bool restored() { return restored_on; }
 
-bool has_mt32() { return audio && audio->has_mt32(); }
-bool mt32_music() { return audio && audio->mt32_music(); }
-bool mt32_effects() { return audio && audio->mt32_effects(); }
-void set_mt32_music(bool on) { if (audio) audio->set_mt32_music(on); }
-void set_mt32_effects(bool on) { if (audio) audio->set_mt32_effects(on); }
+namespace {
 
-bool mt32_effect(int ch, int key) {
-    if (!mt32_effects()) return false;
-    audio->play_mt32_effect(ch & 15, key);
-    return true;
+constexpr const char* kMusicNames[] = {"FM", "MT-32", "SC-55"};
+// Effects choices in menu order.
+constexpr const char* kEffectNames[] = {"CM-32L", "SC-55", "RESTORED", "ORIGINAL"};
+
+int effects_index() {
+    if (audio && audio->effects() == Audio::Effects::CM32L) return 0;
+    if (audio && audio->effects() == Audio::Effects::SC55) return 1;
+    return restored_on ? 2 : 3;
 }
+
+void set_effects_index(int i) {
+    if (i >= 2) restored_on = i == 2;
+    else restored_on = true; // what plays if the synthesiser is missing
+    if (audio)
+        audio->set_effects(i == 0 ? Audio::Effects::CM32L : i == 1 ? Audio::Effects::SC55 : Audio::Effects::Samples);
+}
+
+std::string labelled(const char* name, const char* missing) {
+    return missing ? std::string(name) + " - " + missing : std::string(name);
+}
+
+} // namespace
+
+std::string music_label() {
+    if (!audio) return "FM";
+    const Audio::Music m = audio->music();
+    return labelled(kMusicNames[int(m)], audio->missing(m));
+}
+
+std::string effects_label() {
+    const int i = effects_index();
+    return labelled(kEffectNames[i], audio && i < 2 ? audio->missing(audio->effects()) : nullptr);
+}
+
+void next_music() {
+    if (audio) audio->set_music(Audio::Music((int(audio->music()) + 1) % 3));
+}
+
+void next_effects() { set_effects_index((effects_index() + 1) % 4); }
+
+bool select_music(const std::string& name) {
+    const char* keys[] = {"fm", "mt32", "sc55"};
+    for (int i = 0; i < 3; i++)
+        if (name == keys[i]) {
+            if (audio) audio->set_music(Audio::Music(i));
+            return true;
+        }
+    return false;
+}
+
+bool select_effects(const std::string& name) {
+    const char* keys[] = {"cm32l", "sc55", "restored", "original"};
+    for (int i = 0; i < 4; i++)
+        if (name == keys[i]) {
+            set_effects_index(i);
+            return true;
+        }
+    return false;
+}
+
+bool synth_effect(int ch, int key) { return audio && audio->play_synth_effect(ch & 15, key); }
 
 void program(int ch, int p) { patch[ch & 15] = p; }
 void dac_rate(int ch, int r) { rate[ch & 15] = r; }
@@ -88,7 +140,7 @@ void note_on(int ch, int note) {
     } else {
         std::snprintf(name, sizeof name, "sfx/fm_p%02d_n%02d.wav", patch[ch], note);
     }
-    if (int key = cm32l_key(name); key && mt32_effect(ch, key)) return;
+    if (int key = cm32l_key(name); key && synth_effect(ch, key)) return;
     std::string path = dir + name;
     // tools/restore_sfx.py: the same names under sfx/hd.
     if (restored_on && ch == 15) {

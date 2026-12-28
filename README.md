@@ -65,13 +65,46 @@ switches HD textures, looking up and down, the crosshair, and
 the music and sound
 effects. Restored sound samples are in `data/sfx/hd` (rebuilt by `python3 tools/restore_sfx.py`).
 
-### MT-32 sound (optional)
+### Sound sources (all optional)
 
-Install Munt's library before building (macOS: `brew install mt32emu`) and put your own CM-32L
-control and PCM ROMs in `mt32/` next to `data/`. The ROMs are not included. MUSIC then offers MT-32
-(the MIDI versions in `data/music_mt32`) or FM, and EFFECTS offers CM-32L effects for punches, the
-handgun, laser guns, enemy gunfire, explosions, doors and footsteps; everything else, speech
-included, keeps its sample.
+The pause menu's MUSIC and EFFECTS rows choose where sound comes from; so do
+`--music fm|mt32|sc55` and `--effects original|restored|cm32l|sc55`. The game starts on the SC-55 if
+it can, else MT-32 and CM-32L, else FM and the restored samples. A source whose ROMs are not
+found says so in the menu and FM or the samples play instead; ROMs added while the game runs are
+picked up when the source is chosen again. No ROMs are included.
+
+| Source | Needs at build time | Needs in the project folder |
+| --- | --- | --- |
+| FM, original and restored samples | nothing | nothing |
+| MT-32 music, CM-32L effects | Munt's library (macOS: `brew install mt32emu`) | CM-32L control and PCM ROMs in `mt32/` |
+| SC-55 music and effects | `tools/fetch_sc55.sh` (Nuked-SC55) | SC-55mk2 ROMs in `sc55/`: `rom1.bin`, `rom2.bin`, `rom_sm.bin`, `waverom1.bin`, `waverom2.bin` |
+
+#### Where the ROMs go
+
+The MT-32 and SC-55 sources **only work with their ROM files in the right folder**. Both folders are
+in the repository but empty: copy your own dumps into them. They sit next to `data/`, where the game
+looks for `<data>/../mt32` and `<data>/../sc55`, and git ignores everything else in them.
+
+```
+zt
+data/
+mt32/            CM-32L ROMs, any file names (recognised by content)
+  cm32l_ctrl_1_02.rom    control ROM (v1.02 is preferred, any CM-32L one works)
+  cm32l_pcm.rom          PCM ROM, 1 MB
+sc55/            SC-55mk2 ROMs, exactly these names
+  rom1.bin         32 KB
+  rom2.bin        512 KB
+  rom_sm.bin        4 KB
+  waverom1.bin      2 MB
+  waverom2.bin      1 MB
+```
+
+A plain MT-32 ROM set is not enough, and nor is another SC-55 model's.
+
+The synthesisers play the MIDI versions of the music in `data/music_mt32`, and have effects for
+punches, the handgun, laser guns, enemy gunfire, explosions, doors and footsteps; everything else,
+speech included, keeps its sample. Nuked-SC55 is GPL v2 or later: a build that includes it may
+only be passed on under that licence.
 
 ## Command line
 
@@ -110,7 +143,8 @@ the archives to a GitHub release.
 The project has parts with different owners:
 
 - **Port code:** the files in `src/` outside `src/game/` and `src/ymfm/`, the build files and the release
-  workflow are under the [MIT License](https://opensource.org/license/mit).
+  workflow are under the [MIT License](https://opensource.org/license/mit), except
+  `src/sc55/core.cpp`, which follows the emulator's main loop and is GPL v2 or later.
 - **Game code:** `src/game/` is translated from the original Zero Tolerance and stays
   © Randel B. Reiss. It is distributed under his royalty-free permission quoted above.
 - **Game data:** everything in `data/` was extracted from the ROM and is © Randel B. Reiss,

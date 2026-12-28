@@ -10,6 +10,7 @@ class Mt32 {
 public:
     Mt32();
     ~Mt32();
+    static bool built();
     bool open(const std::string& rom_dir, int out_rate);
     void play(const std::string& midi_path); // loops
     void stop();

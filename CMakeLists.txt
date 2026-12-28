@@ -18,6 +18,8 @@ add_executable(zt
   src/audio.cpp
   src/music.cpp
   src/mt32.cpp
+  src/sc55.cpp
+  src/midi_song.cpp
   src/ymfm/ymfm_opn.cpp
   src/ymfm/ymfm_adpcm.cpp
   src/ymfm/ymfm_ssg.cpp
@@ -41,6 +43,32 @@ if(ZT_MT32 AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(zt PRIVATE ${MT32EMU_INCLUDE})
     target_link_libraries(zt PRIVATE ${MT32EMU_LIBRARY})
   endif()
+endif()
+
+# SC-55 music and effects, if the Nuked-SC55 emulator has been fetched
+# (tools/fetch_sc55.sh; GPL, so the program then is too). Its SC-55mk2 ROMs go
+# in sc55/ and are not part of this.
+option(ZT_SC55 "SC-55 sound through Nuked-SC55" ON)
+set(NUKED ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nuked-sc55/src)
+if(ZT_SC55 AND NOT CMAKE_CROSSCOMPILING AND EXISTS ${NUKED}/mcu.cpp)
+  add_library(sc55core STATIC
+    src/sc55/core.cpp
+    ${NUKED}/mcu.cpp
+    ${NUKED}/mcu_interrupt.cpp
+    ${NUKED}/mcu_opcodes.cpp
+    ${NUKED}/mcu_timer.cpp
+    ${NUKED}/pcm.cpp
+    ${NUKED}/submcu.cpp
+    ${NUKED}/utils/files.cpp
+  )
+  # The shim stands in for SDL2: only the emulation core is used.
+  target_include_directories(sc55core PRIVATE src/sc55/shim ${NUKED})
+  target_compile_options(sc55core PRIVATE -w)
+  # Its main() is never run, and core.cpp takes the samples instead.
+  set_source_files_properties(${NUKED}/mcu.cpp PROPERTIES COMPILE_DEFINITIONS
+    "main=sc55_unused_main;MCU_PostSample=sc55_unused_post_sample")
+  target_compile_definitions(zt PRIVATE ZT_SC55)
+  target_link_libraries(zt PRIVATE sc55core)
 endif()
 
 # Rebuilds the upscaled sheets in data/hd (make hd).

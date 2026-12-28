@@ -14,6 +14,7 @@ struct Options {
     bool headless = false; // no window, no audio, no frame pacing
     bool classic = false;  // original textures and view resolution (F2)
     bool no_look = false;  // no looking up and down (F3)
+    std::string music, effects; // sound sources to start with (md/gems.hpp)
     int64_t seed = -1;  // replaces the random seed the game takes from the HV counter
 };
 

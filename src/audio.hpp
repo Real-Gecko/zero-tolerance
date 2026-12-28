@@ -16,13 +16,21 @@ public:
     void stop_music();
     void play_sfx(const std::string& wav_path, int channel = -1, float gain = 1.0f); // a channel holds one sound at a time
     void stop_sfx(int channel);
-    // MT-32 sound (mt32.hpp), when the ROMs were found. Both switches start on.
-    bool has_mt32() const;
-    bool mt32_music() const;
-    bool mt32_effects() const;
-    void set_mt32_music(bool on);
-    void set_mt32_effects(bool on);
-    void play_mt32_effect(int channel, int key); // replaces what the channel plays
+    // Where the music and the effects come from. A synthesiser is there only
+    // if it was built in and its ROMs are in mt32/ or sc55/ beside data/; a
+    // choice that is missing stays chosen but plays FM or the samples.
+    enum class Music { FM, MT32, SC55 };
+    enum class Effects { Samples, CM32L, SC55 };
+    Music music() const;
+    Effects effects() const;
+    void set_music(Music m);     // looks for missing ROMs again
+    void set_effects(Effects e); // likewise
+    // nullptr if it can be played, else why not: "NO ROMS" or "NOT BUILT".
+    const char* missing(Music m) const;
+    const char* missing(Effects e) const;
+    // Plays the effect (by CM-32L key) on the chosen synthesiser; false if the
+    // samples are to be played.
+    bool play_synth_effect(int channel, int key);
 
 private:
     struct Impl;

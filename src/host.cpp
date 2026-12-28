@@ -200,7 +200,13 @@ bool init(const Options& o) {
         SDL_SetTextureScaleMode(hud_texture, SDL_SCALEMODE_PIXELART); // fractional panel scale
         SDL_SetTextureScaleMode(menu_texture, SDL_SCALEMODE_PIXELART);
         audio = new Audio;
-        if (audio->init(opt.data)) md::gems::init(audio, opt.data);
+        if (audio->init(opt.data)) {
+            md::gems::init(audio, opt.data);
+            if (!opt.music.empty() && !md::gems::select_music(opt.music))
+                SDL_Log("--music: fm, mt32 or sc55");
+            if (!opt.effects.empty() && !md::gems::select_effects(opt.effects))
+                SDL_Log("--effects: original, restored, cm32l or sc55");
+        }
     }
     game::display::reset();
     game::textures::load(opt.data);

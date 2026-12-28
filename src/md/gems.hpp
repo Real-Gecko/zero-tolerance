@@ -18,14 +18,17 @@ void dac_rate(int ch, int rate);
 // PC: play the restored copies in sfx/hd where there are any (pause menu).
 void set_restored(bool on);
 bool restored();
-// PC: the MT-32 switches (audio.hpp); false without the ROMs.
-bool has_mt32();
-bool mt32_music();
-bool mt32_effects();
-void set_mt32_music(bool on);
-void set_mt32_effects(bool on);
-// Plays the CM-32L effect in place of the game's own, if effects are on.
-bool mt32_effect(int ch, int key);
+// PC: where the music and effects come from (pause menu), as labels for it.
+std::string music_label();   // "FM", "MT-32", "SC-55 - NO ROMS", ...
+std::string effects_label(); // "CM-32L", "SC-55", "RESTORED", "ORIGINAL", ...
+void next_music();
+void next_effects();
+// By name, for the command line; false if there is no such source.
+bool select_music(const std::string& name);   // fm, mt32, sc55
+bool select_effects(const std::string& name); // original, restored, cm32l, sc55
+// Plays the synthesiser's effect (by CM-32L key) in place of the game's own,
+// if one is chosen and there.
+bool synth_effect(int ch, int key);
 void note_on(int ch, int note);
 void note_off(int ch, int note);
 

@@ -184,29 +184,17 @@ int run_pause_menu() {
                      {"SAVE", "LOAD", textures::hd() ? "TEXTURES: HD" : "TEXTURES: CLASSIC",
                       host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF",
                       host::crosshair() ? "CROSSHAIR: ON" : "CROSSHAIR: OFF",
-                      md::gems::mt32_music() ? "MUSIC: MT-32" : "MUSIC: FM",
-                      md::gems::mt32_effects() ? "EFFECTS: CM-32L"
-                      : md::gems::restored()   ? "EFFECTS: RESTORED"
-                                               : "EFFECTS: ORIGINAL",
+                      "MUSIC: " + md::gems::music_label(), "EFFECTS: " + md::gems::effects_label(),
                       "QUIT TO TITLE"},
-                     // MUSIC needs the CM-32L ROMs.
-                     (any_save() ? 0xFFu : 0xFDu) & (md::gems::has_mt32() ? 0xFFu : ~0x20u), sel);
+                     any_save() ? 0xFF : 0xFD, sel);
         if (sel < 0) break;
         if (sel == 7) return 1;
-        if (sel == 6) { // CM-32L (if there) -> restored -> original
-            if (md::gems::mt32_effects()) {
-                md::gems::set_mt32_effects(false);
-                md::gems::set_restored(true);
-            } else if (md::gems::restored())
-                md::gems::set_restored(false);
-            else {
-                md::gems::set_restored(true);
-                md::gems::set_mt32_effects(true);
-            }
+        if (sel == 6) {
+            md::gems::next_effects();
             continue;
         }
         if (sel == 5) {
-            md::gems::set_mt32_music(!md::gems::mt32_music());
+            md::gems::next_music();
             continue;
         }
         if (sel == 4) {

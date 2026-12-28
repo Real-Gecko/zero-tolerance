@@ -1,3 +1,6 @@
 # Roland ROMs: never commit
 /mt32/*
 !/mt32/.gitkeep
+/sc55/*
+!/sc55/.gitkeep
+/third_party/

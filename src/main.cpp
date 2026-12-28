@@ -19,6 +19,8 @@ int main(int argc, char** argv) {
         else if (k == "--headless") o.headless = true;
         else if (k == "--classic") o.classic = true;
         else if (k == "--no-look") o.no_look = true;
+        else if (k == "--music") o.music = next();
+        else if (k == "--effects") o.effects = next();
     }
     if (!host::init(o)) return 1;
     game::Reset();
