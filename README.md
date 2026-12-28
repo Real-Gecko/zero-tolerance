@@ -24,7 +24,7 @@ don't need to supply anything.
 
 - Runs the original game logic, so levels, enemies and saves behave as on the console.
 - Draws the 3D view with its own renderer at the window's resolution, with upscaled walls,
-  sprites. F2 switches to the classic look.
+  sprites and weapons. F2 switches to the classic look.
 - Plays the music on an emulated YM2612 sound chip, as the console does. Sound effects come
   from the original data.
 - Adds mouse look and gamepad support.

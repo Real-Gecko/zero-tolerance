@@ -7,6 +7,7 @@
 #include "game/display.hpp"
 #include "input.hpp"
 #include "parallel.hpp"
+#include "upscale.hpp"
 #include "md/gems.hpp"
 #include "game/display.hpp"
 #include "game/hires.hpp"
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -36,8 +38,6 @@ static SDL_Renderer* renderer = nullptr;
 static SDL_Texture* texture = nullptr;
 static SDL_Texture* wide_texture = nullptr; // screens shown wider (wide_screen)
 static SDL_Texture* view_texture = nullptr; // the high resolution 3D view
-static SDL_Texture* sky_texture = nullptr;   // sprites in the view (sky)
-static SDL_Texture* weapon_texture = nullptr;
 static SDL_Texture* hud_texture = nullptr;
 static SDL_Texture* menu_texture = nullptr; // pause menu screen
 static Audio* audio = nullptr;
@@ -184,7 +184,7 @@ bool init(const Options& o) {
         SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
         wide_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 1024, 240);
         SDL_SetTextureScaleMode(wide_texture, SDL_SCALEMODE_NEAREST);
-        for (SDL_Texture** t : {&sky_texture, &weapon_texture, &hud_texture, &menu_texture}) {
+        for (SDL_Texture** t : {&hud_texture, &menu_texture}) {
             *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 240);
             SDL_SetTextureScaleMode(*t, SDL_SCALEMODE_NEAREST);
             SDL_SetTextureBlendMode(*t, SDL_BLENDMODE_BLEND);
@@ -251,6 +251,47 @@ int mouse_turn() {
     int n = int(x);
     mouse_rest = x - float(n);
     return n;
+}
+
+// The 2D layers are 4 times the console's resolution in HD.
+static int scale_2d() { return game::textures::hd() ? 4 : 1; }
+
+// A 2D sprite layer of the console's picture (weapon, sky), upscaled in HD and
+// remembered so an unchanged one costs a comparison. Screens with text (HUD,
+// menus, story) are not filtered: the small fonts would lose their shapes.
+struct Layer {
+    SDL_Texture* tex = nullptr;
+    int w = 0, h = 0, scale = 0;
+    std::vector<uint32_t> last, x2, x4;
+
+    SDL_Texture* update(const uint32_t* px, int nw, int nh) {
+        const int s = scale_2d();
+        const bool resized = !tex || nw != w || nh != h || s != scale;
+        if (resized) {
+            if (tex) SDL_DestroyTexture(tex);
+            w = nw, h = nh, scale = s;
+            tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w * s, h * s);
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_PIXELART);
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        } else if (!std::memcmp(last.data(), px, last.size() * 4))
+            return tex;
+        last.assign(px, px + size_t(w) * h);
+        if (s == 1) SDL_UpdateTexture(tex, nullptr, px, w * 4);
+        else {
+            x2.resize(last.size() * 4);
+            x4.resize(last.size() * 16);
+            upscale::mmpx2(px, w, h, x2.data());
+            upscale::mmpx2(x2.data(), w * 2, h * 2, x4.data());
+            SDL_UpdateTexture(tex, nullptr, x4.data(), w * 4 * 4);
+        }
+        return tex;
+    }
+};
+
+// A rectangle of the console's picture in a Layer's texture.
+static SDL_FRect in_layer(const SDL_FRect& r) {
+    const float s = float(scale_2d());
+    return {r.x * s, r.y * s, r.w * s, r.h * s};
 }
 
 // The gameplay screen: the 3D view tiles in plane B at 0xC288 (0x29DA).
@@ -354,8 +395,9 @@ static void present_gameplay() {
     static uint32_t sky[320 * 240], weapon[320 * 240];
     game::display::compose(sky, 320, 0, 320, {false, front_sprite, true});
     game::display::compose(weapon, 320, 0, 320, {false, weapon_sprite, true});
-    SDL_UpdateTexture(sky_texture, nullptr, sky, 320 * 4);
-    SDL_UpdateTexture(weapon_texture, nullptr, weapon, 320 * 4);
+    static Layer sky_layer, weapon_layer;
+    SDL_Texture* sky_texture = sky_layer.update(sky, 320, 224);
+    SDL_Texture* weapon_texture = weapon_layer.update(weapon, 320, 224);
     int w, h;
     SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
     SDL_GetCurrentRenderOutputSize(renderer, &w, &h);
@@ -391,9 +433,10 @@ static void present_gameplay() {
     float k = float(w) / (256 * game::hires::shown.tan), v = float(w) / 256;
     SDL_FRect view_src{32, 40, 256, 80};
     SDL_FRect sky_dst{(float(w) - 256 * k) / 2, top / 2 - 40 * k, 256 * k, 80 * k};
-    SDL_RenderTexture(renderer, sky_texture, &view_src, &sky_dst);
+    const SDL_FRect layer_src = in_layer(view_src);
+    SDL_RenderTexture(renderer, sky_texture, &layer_src, &sky_dst);
     SDL_FRect weapon_dst{0, top - 80 * v, float(w), 80 * v};
-    SDL_RenderTexture(renderer, weapon_texture, &view_src, &weapon_dst);
+    SDL_RenderTexture(renderer, weapon_texture, &layer_src, &weapon_dst);
 
     // The panel in the HUD's own colours (sampled from the frame, so fades
     // apply): body, a highlight line along the top, and a recessed slot per piece.
