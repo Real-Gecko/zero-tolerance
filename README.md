@@ -43,6 +43,8 @@ Get the zip for your system from [Releases](../../releases):
 | --- | --- | --- |
 | Move, strafe | W / S, A / D | Left stick |
 | Turn | Mouse | Right stick |
+| Look up / down (view only) | Mouse | Right stick |
+| Look up / down on / off | F3 | |
 | D-pad | Arrows | D-pad |
 | Jump | Space | Left bumper |
 | Crouch (toggle) | Left Ctrl | Right bumper |
@@ -67,6 +69,7 @@ Escape opens the pause menu and releases the mouse, a click captures it again.
 | `--data <dir>` | Game data folder (default `data`) |
 | `--scale <n>` | Window size as a multiple of 320x224 (default 3) |
 | `--classic` | Start with the original textures and view resolution |
+| `--no-look` | Start with looking up and down off (shots always go level) |
 
 Saves go to `%APPDATA%\ZeroTolerance\zt` on Windows and `~/.local/share/ZeroTolerance/zt`
 on Linux.

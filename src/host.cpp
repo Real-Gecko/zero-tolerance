@@ -53,6 +53,11 @@ static std::string typed;
 static uint32_t mouse_read_frame = 0;
 static float mouse_rest = 0;
 constexpr float kMousePixelsPerTurnUnit = 4; // 512 units per full turn
+// Look up and down (game::hires::view_pitch): view rows per mouse pixel, and
+// the limit, beyond which the shear looks wrong and the sky picture ends.
+constexpr float kPitchPerMousePixel = 0.35f, kMaxPitch = 32;
+static bool look_on = true;
+static uint32_t gameplay_frame = 0; // last frame on the gameplay screen
 
 struct PlanStep {
     std::string cmd, arg;
@@ -128,6 +133,8 @@ static void run_plan() {
                 SDL_SavePNG(v, s.arg.c_str());
                 SDL_DestroySurface(v);
             }
+        } else if (s.cmd == "look") { // tests: look up (rows, negative = down)
+            game::hires::view_pitch = std::stof(s.arg);
         } else if (s.cmd == "ram") { // tests: the game state
             std::ofstream f(s.arg, std::ios::binary);
             f.write(reinterpret_cast<const char*>(&game::st), sizeof game::st);
@@ -197,6 +204,7 @@ bool init(const Options& o) {
     game::display::reset();
     game::textures::load(opt.data);
     game::textures::set_hd(!opt.classic);
+    look_on = !opt.no_look;
     next_tick = SDL_GetTicksNS();
     return true;
 }
@@ -340,7 +348,7 @@ static void draw_view(int w, int h) {
     const float k = float(vw) / (256 * game::hires::shown.tan), x0 = 32 - 128 * (game::hires::shown.tan - 1);
     parallel_ranges(vh, [&](int top, int bottom) {
     for (int y = top; y < bottom; y++) {
-        int sy = int(std::floor(80 + (float(y) + 0.5f - float(vh) / 2) / k));
+        int sy = int(std::floor(80 - game::hires::view_pitch + (float(y) + 0.5f - float(vh) / 2) / k));
         for (int x = 0; x < vw; x++) {
             uint32_t& c = argb[size_t(y) * vw + x];
             if (!c) {
@@ -432,7 +440,7 @@ static void present_gameplay() {
     // The sky sprites cover the middle 90 degrees.
     float k = float(w) / (256 * game::hires::shown.tan), v = float(w) / 256;
     SDL_FRect view_src{32, 40, 256, 80};
-    SDL_FRect sky_dst{(float(w) - 256 * k) / 2, top / 2 - 40 * k, 256 * k, 80 * k};
+    SDL_FRect sky_dst{(float(w) - 256 * k) / 2, top / 2 - (40 - game::hires::view_pitch) * k, 256 * k, 80 * k};
     const SDL_FRect layer_src = in_layer(view_src);
     SDL_RenderTexture(renderer, sky_texture, &layer_src, &sky_dst);
     SDL_FRect weapon_dst{0, top - 80 * v, float(w), 80 * v};
@@ -569,6 +577,10 @@ void frame() {
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F2)
                 game::textures::set_hd(!game::textures::hd()); // HD / classic graphics
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F3) {
+                look_on = !look_on; // off also levels the view
+                game::hires::view_pitch = 0;
+            }
             // Mouse look captures the mouse; Escape releases it, a click takes it
             // back (that click does not fire).
             if (text_on) {
@@ -593,6 +605,16 @@ void frame() {
         }
         input.update();
         held |= input.held();
+        // Look up and down, in gameplay only. The view is level again after two
+        // seconds away from it (menus, a new level, the title).
+        const float dy = input.take_mouse_y();
+        if (gameplay_screen()) {
+            gameplay_frame = frame_count;
+            if (look_on && !menu_on)
+                game::hires::view_pitch =
+                    std::clamp(game::hires::view_pitch - dy * kPitchPerMousePixel, -kMaxPitch, kMaxPitch);
+        } else if (frame_count - gameplay_frame > 120)
+            game::hires::view_pitch = 0;
         // Drop mouse motion nobody asked for (menus), so it does not turn the
         // player when gameplay starts.
         if (frame_count - mouse_read_frame > 10) {

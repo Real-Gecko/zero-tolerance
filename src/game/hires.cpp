@@ -16,6 +16,7 @@ namespace game::hires {
 
 Frame rendered, shown;
 float view_tan = 1;
+float view_pitch = 0;
 
 namespace {
 
@@ -160,8 +161,9 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
     static std::vector<float> depth; // wall height drawn in each column (FF6126)
     depth.assign(size_t(w), 0.0f);
     auto col_of = [&](int x) { return c0 + (float(x) + 0.5f) / (2 * k); };
-    auto row_of = [&](int y) { return 40 + (float(y) + 0.5f - float(h) / 2) / k; };
-    auto y_of = [&](float row) { return float(h) / 2 + (row - 40) * k; };
+    const float pitch = view_pitch;
+    auto row_of = [&](int y) { return 40 - pitch + (float(y) + 0.5f - float(h) / 2) / k; };
+    auto y_of = [&](float row) { return float(h) / 2 + (row - 40 + pitch) * k; };
     // The FF6226 gradient without its dither: each row's 2x2 pattern (two
     // columns of two pixels) averaged, then blurred over neighbouring rows.
     float avg[0x50][3], grad[0x50][3];

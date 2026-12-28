@@ -28,12 +28,14 @@ public:
     uint16_t actions() const { return actions_; }
     // Horizontal mouse motion since the last call, in pixels.
     float take_mouse_x();
+    // Vertical mouse motion (down is positive), for looking up and down.
+    float take_mouse_y();
 
 private:
     uint16_t held_ = 0, prev_ = 0;
     uint16_t taps_ = 0; // keys pressed since the last update, so short taps are not lost
     uint16_t actions_ = 0, action_taps_ = 0;
     uint8_t mouse_held_ = 0;
-    float mouse_x_ = 0;
+    float mouse_x_ = 0, mouse_y_ = 0;
     SDL_Gamepad* pad_ = nullptr;
 };

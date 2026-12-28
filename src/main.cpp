@@ -18,6 +18,7 @@ int main(int argc, char** argv) {
         else if (k == "--seed") o.seed = std::strtoll(next().c_str(), nullptr, 0);
         else if (k == "--headless") o.headless = true;
         else if (k == "--classic") o.classic = true;
+        else if (k == "--no-look") o.no_look = true;
     }
     if (!host::init(o)) return 1;
     game::Reset();

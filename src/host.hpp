@@ -13,6 +13,7 @@ struct Options {
     std::string plan;   // test plan, same format as tools/mame/harness.lua
     bool headless = false; // no window, no audio, no frame pacing
     bool classic = false;  // original textures and view resolution (F2)
+    bool no_look = false;  // no looking up and down (F3)
     int64_t seed = -1;  // replaces the random seed the game takes from the HV counter
 };
 
