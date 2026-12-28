@@ -91,7 +91,7 @@ static void save_snap(const std::string& path) {
     }
 }
 
-static void quit() {
+void quit() {
     md::gems::init(nullptr, opt.data);
     delete audio; // before SDL_Quit, which closes the audio device under it
     audio = nullptr;

@@ -12,7 +12,9 @@ namespace game {
 
 namespace {
 
-auto& menu_choice = st.menu_choice; // 0 = "press start", 1 = START, 2 = OPTIONS
+auto& menu_choice = st.menu_choice; // 0 = "press start", 1 = START, 2 = LOAD, 3 = OPTIONS, 4 = EXIT
+// PC: the menu sits this much higher than the original, to fit EXIT below it.
+constexpr int kMenuRaise = 16;
 
 // 0x1D472: restarts the logo strip scroll.
 void ResetLogoScroll() {
@@ -71,12 +73,12 @@ uint16_t add_sprites(uint16_t a2, const uint16_t (*src)[4], int n, uint16_t& lin
     return a2;
 }
 
-// The LOAD label for the title menu (4x2 sprites at VRAM 0x8800, tile 0x440),
-// built from the options font like the START/OPTIONS sprites: the 16 rows of
+// A four-letter label for the title menu (4x2 sprites from tile first): LOAD
+// and EXIT, built from the options font like the START/OPTIONS sprites: the 16 rows of
 // each letter shifted up one, colours 0/8/14/9 mapped to 0/12/7/1.
-void build_load_tiles() {
+void build_label(const char* text, uint16_t first) {
     for (int i = 0; i < 4; i++) {
-        char c = "LOAD"[i];
+        char c = text[i];
         uint8_t rows[16][8];
         for (int half = 0; half < 2; half++) {
             uint16_t w = kFont16[c - 0x20][half];
@@ -89,7 +91,7 @@ void build_load_tiles() {
                 }
         }
         for (int half = 0; half < 2; half++) {
-            uint16_t tile = uint16_t(0x440 + i * 2 + half);
+            uint16_t tile = uint16_t(first + i * 2 + half);
             int wi = 0;
             for (int r = 0; r < 8; r++) {
                 for (int w = 0; w < 2; w++) {
@@ -166,7 +168,8 @@ void TitleScreen() {
                                  .data();
     display::upload_tiles(0x355, 182, sprites);
     display::upload_tiles(0x40B, 26, sprites + 182 * 32);
-    build_load_tiles();
+    build_label("LOAD", 0x440);
+    build_label("EXIT", 0x448);
     auto& strip_pos = st.strip_pos;
     auto& strip_tick = st.strip_tick;
     auto& scroll = st.title_scroll;
@@ -229,6 +232,7 @@ void TitleScreen() {
 
         uint16_t a2 = add_sprites(0, kTitleSprites, 16, link);
         if (menu_choice) {
+            const uint16_t menu = a2;
             st.sprites[a2++] = {uint16_t((menu_choice - 1) * 24 + 0x112), uint16_t(0x400 | link++), 0x840B, 0xFC};
             a2 = add_sprites(a2, kTitleMenuSprites, 2, link); // START
             // LOAD (custom 4x2 sprite, tiles built above at 0x8800).
@@ -236,6 +240,8 @@ void TitleScreen() {
             uint16_t opt = a2;
             a2 = add_sprites(a2, kTitleMenuSprites + 2, 2, link); // OPTIONS, shifted down
             for (uint16_t s = opt; s < a2; s++) st.sprites[s].y = uint16_t(st.sprites[s].y + 24);
+            st.sprites[a2++] = {0x158, uint16_t(0xD00 | link++), 0x8448, 0x110}; // EXIT
+            for (uint16_t s = menu; s < a2; s++) st.sprites[s].y = uint16_t(st.sprites[s].y - kMenuRaise);
         }
         st.sprite_end = a2;
         st.sprite_link = link;
@@ -259,6 +265,7 @@ void TitleScreen() {
                 menu_choice = 1;
                 continue;
             }
+            if (menu_choice == 4) host::quit();
             if (menu_choice == 2) { // LOAD: pick a slot over the title
                 if (!any_save()) continue;
                 int slot = choose_load_slot();
@@ -269,7 +276,7 @@ void TitleScreen() {
         }
         auto newly = [](int bit) { return (pad_buttons >> bit & 1) && !(st.pad_prev >> bit & 1); };
         if (newly(0) && menu_choice) menu_choice = menu_choice <= 1 ? 1 : menu_choice - 1;
-        if (newly(1) && menu_choice) menu_choice = menu_choice >= 3 ? 3 : menu_choice + 1;
+        if (newly(1) && menu_choice) menu_choice = menu_choice >= 4 ? 4 : menu_choice + 1;
     }
     host::wide_screen = nullptr;
 

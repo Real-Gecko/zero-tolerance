@@ -44,6 +44,8 @@ bool any_pressed();
 // Set by a screen that can be shown wider than 320 pixels: called before the
 // wide render with the extra columns per side; VRAM is restored after it.
 extern void (*wide_screen)(int extra);
+// Closes the game (the window's close button, the title menu's EXIT).
+[[noreturn]] void quit();
 // Looking up and down with the mouse or right stick (F3, pause menu); turning
 // it off levels the view.
 bool look();
