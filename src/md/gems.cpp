@@ -12,6 +12,7 @@ static Audio* audio = nullptr;
 static std::string dir;
 static int patch[16];
 static int rate[16];
+static bool restored_on = true;
 
 static bool exists(const std::string& path) {
     SDL_PathInfo info;
@@ -40,6 +41,9 @@ void stop_all() {
     if (audio) audio->stop_music();
 }
 
+void set_restored(bool on) { restored_on = on; }
+bool restored() { return restored_on; }
+
 void program(int ch, int p) { patch[ch & 15] = p; }
 void dac_rate(int ch, int r) { rate[ch & 15] = r; }
 
@@ -57,6 +61,11 @@ void note_on(int ch, int note) {
         std::snprintf(name, sizeof name, "sfx/fm_p%02d_n%02d.wav", patch[ch], note);
     }
     std::string path = dir + name;
+    // tools/restore_sfx.py: the same names under sfx/hd.
+    if (restored_on && ch == 15) {
+        std::string fixed = dir + "sfx/hd/" + (name + 4);
+        if (exists(fixed)) path = fixed;
+    }
     // DGen's levels: a full-scale DAC sample is 0.375 of the output; the FM
     // effects were recorded in MAME, which is 4 times quieter.
     float gain = ch == 15 ? 0.375f : 4.0f;

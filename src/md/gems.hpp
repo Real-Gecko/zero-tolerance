@@ -15,6 +15,9 @@ void stop_seq(int seq);
 void stop_all();
 void program(int ch, int patch);
 void dac_rate(int ch, int rate);
+// PC: play the restored copies in sfx/hd where there are any (pause menu).
+void set_restored(bool on);
+bool restored();
 void note_on(int ch, int note);
 void note_off(int ch, int note);
 

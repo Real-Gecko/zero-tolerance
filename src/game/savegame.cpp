@@ -6,6 +6,7 @@
 #include "textures.hpp"
 
 #include "../host.hpp"
+#include "../md/gems.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -182,10 +183,15 @@ int run_pause_menu() {
         sel = choose("PAUSED",
                      {"SAVE", "LOAD", textures::hd() ? "TEXTURES: HD" : "TEXTURES: CLASSIC",
                       host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF",
-                      host::crosshair() ? "CROSSHAIR: ON" : "CROSSHAIR: OFF", "QUIT TO TITLE"},
-                     any_save() ? 0x3F : 0x3D, sel);
+                      host::crosshair() ? "CROSSHAIR: ON" : "CROSSHAIR: OFF",
+                      md::gems::restored() ? "SOUNDS: RESTORED" : "SOUNDS: ORIGINAL", "QUIT TO TITLE"},
+                     any_save() ? 0x7F : 0x7D, sel);
         if (sel < 0) break;
-        if (sel == 5) return 1;
+        if (sel == 6) return 1;
+        if (sel == 5) {
+            md::gems::set_restored(!md::gems::restored());
+            continue;
+        }
         if (sel == 4) {
             host::set_crosshair(!host::crosshair());
             continue;

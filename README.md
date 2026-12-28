@@ -61,7 +61,8 @@ The original pad is the arrows (or the gamepad's D-pad), Z/X/C (South/West/East)
 Enter. Everything else is a separate PC control that works only in gameplay.
 
 Escape opens the pause menu and releases the mouse, a click captures it again. The menu also
-switches HD textures, looking up and down, and the crosshair.
+switches HD textures, looking up and down, the crosshair, and
+the restored sound samples (`data/sfx/hd`, rebuilt by `python3 tools/restore_sfx.py`).
 
 ## Command line
 
