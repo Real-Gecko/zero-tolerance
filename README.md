@@ -62,7 +62,16 @@ Enter. Everything else is a separate PC control that works only in gameplay.
 
 Escape opens the pause menu and releases the mouse, a click captures it again. The menu also
 switches HD textures, looking up and down, the crosshair, and
-the restored sound samples (`data/sfx/hd`, rebuilt by `python3 tools/restore_sfx.py`).
+the music and sound
+effects. Restored sound samples are in `data/sfx/hd` (rebuilt by `python3 tools/restore_sfx.py`).
+
+### MT-32 sound (optional)
+
+Install Munt's library before building (macOS: `brew install mt32emu`) and put your own CM-32L
+control and PCM ROMs in `mt32/` next to `data/`. The ROMs are not included. MUSIC then offers MT-32
+(the MIDI versions in `data/music_mt32`) or FM, and EFFECTS offers CM-32L effects for punches, the
+handgun, laser guns, enemy gunfire, explosions, doors and footsteps; everything else, speech
+included, keeps its sample.
 
 ## Command line
 

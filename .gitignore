@@ -1,0 +1,3 @@
+# Roland ROMs: never commit
+/mt32/*
+!/mt32/.gitkeep

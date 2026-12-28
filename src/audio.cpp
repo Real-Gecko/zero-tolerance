@@ -1,4 +1,5 @@
 #include "audio.hpp"
+#include "mt32.hpp"
 #include "music.hpp"
 
 #include <SDL3/SDL.h>
@@ -38,6 +39,10 @@ struct Audio::Impl {
     std::vector<Voice> voices;
     std::map<std::string, std::shared_ptr<std::vector<float>>> cache;
     std::vector<float> buf;
+    Mt32 mt32;
+    bool mt32_ok = false, mt32_music = true, mt32_effects = true;
+    int song = -1; // the sequence last started, for the MIDI player
+    std::vector<float> mt_music, mt_fx;
 
     static void SDLCALL callback(void* userdata, SDL_AudioStream* s, int additional, int) {
         Impl* self = static_cast<Impl*>(userdata);
@@ -56,6 +61,15 @@ struct Audio::Impl {
             // The music level of DGen (4 times MAME's).
             self->buf[i * 2] = out.data[0] / 16384.0f;
             self->buf[i * 2 + 1] = out.data[1] / 16384.0f;
+        }
+        if (self->mt32_ok) {
+            // The FM chip and the MIDI song both keep running, so that either
+            // can be switched to in mid song.
+            self->mt_music.resize(size_t(frames) * 2);
+            self->mt_fx.resize(size_t(frames) * 2);
+            self->mt32.render(self->mt_music.data(), self->mt_fx.data(), frames);
+            for (size_t i = 0; i < self->buf.size(); i++)
+                self->buf[i] = (self->mt32_music ? self->mt_music[i] : self->buf[i]) + self->mt_fx[i];
         }
         for (auto& v : self->voices) {
             size_t n = std::min(self->buf.size(), v.data->size() - v.pos);
@@ -85,6 +99,7 @@ bool Audio::init(const std::string& data_dir) {
     m.chip.reset();
     m.rate = int(m.chip.sample_rate(kChipClock));
     m.music = std::make_unique<Music>(m.chip, load(m.dir + "music/patches.bin"));
+    m.mt32_ok = m.mt32.open(m.dir + "../mt32", m.rate);
     SDL_AudioSpec spec{SDL_AUDIO_F32, 2, m.rate};
     m.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Impl::callback, &m);
     if (!m.stream) {
@@ -110,18 +125,25 @@ void Audio::play_music(int seq) {
         return;
     SDL_LockMutex(m.mutex);
     m.music->start(seq, data);
+    if (m.mt32_ok) {
+        std::snprintf(name, sizeof name, "music_mt32/seq%02d.mid", seq);
+        m.mt32.play(m.dir + name);
+        m.song = seq;
+    }
     SDL_UnlockMutex(m.mutex);
 }
 
 void Audio::stop_music(int seq) {
     SDL_LockMutex(impl_->mutex);
     impl_->music->stop(seq);
+    if (impl_->mt32_ok && impl_->song == seq) impl_->mt32.stop();
     SDL_UnlockMutex(impl_->mutex);
 }
 
 void Audio::stop_music() {
     SDL_LockMutex(impl_->mutex);
     impl_->music->stop_all();
+    if (impl_->mt32_ok) impl_->mt32.stop();
     SDL_UnlockMutex(impl_->mutex);
 }
 
@@ -150,8 +172,10 @@ void Audio::play_sfx(const std::string& path, int channel, float gain) {
     if (!it->second)
         return;
     SDL_LockMutex(m.mutex);
-    if (channel >= 0)
+    if (channel >= 0) {
         std::erase_if(m.voices, [&](const Impl::Voice& v) { return v.channel == channel; });
+        if (m.mt32_ok) m.mt32.effect_off(channel);
+    }
     m.voices.push_back({it->second, 0, channel, gain});
     SDL_UnlockMutex(m.mutex);
 }
@@ -160,5 +184,31 @@ void Audio::stop_sfx(int channel) {
     Impl& m = *impl_;
     SDL_LockMutex(m.mutex);
     std::erase_if(m.voices, [&](const Impl::Voice& v) { return v.channel == channel; });
+    if (m.mt32_ok) m.mt32.effect_off(channel);
+    SDL_UnlockMutex(m.mutex);
+}
+
+bool Audio::has_mt32() const { return impl_->mt32_ok; }
+bool Audio::mt32_music() const { return impl_->mt32_ok && impl_->mt32_music; }
+bool Audio::mt32_effects() const { return impl_->mt32_ok && impl_->mt32_effects; }
+
+void Audio::set_mt32_music(bool on) {
+    SDL_LockMutex(impl_->mutex);
+    impl_->mt32_music = on;
+    SDL_UnlockMutex(impl_->mutex);
+}
+
+void Audio::set_mt32_effects(bool on) {
+    SDL_LockMutex(impl_->mutex);
+    impl_->mt32_effects = on;
+    SDL_UnlockMutex(impl_->mutex);
+}
+
+void Audio::play_mt32_effect(int channel, int key) {
+    Impl& m = *impl_;
+    if (!m.mt32_ok) return;
+    SDL_LockMutex(m.mutex);
+    std::erase_if(m.voices, [&](const Impl::Voice& v) { return v.channel == channel; });
+    m.mt32.effect_on(channel, key);
     SDL_UnlockMutex(m.mutex);
 }

@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdio>
+#include <map>
 
 namespace md::gems {
 
@@ -13,6 +14,21 @@ static std::string dir;
 static int patch[16];
 static int rate[16];
 static bool restored_on = true;
+
+// CM-32L rhythm keys for the effects the game's code shows a use for.
+static int cm32l_key(const std::string& name) {
+    static const std::map<std::string, int> keys = {
+        // punches: swing and grenade throw, wall, hits on enemies
+        {"sfx/dac04.wav", 78}, {"sfx/dac05.wav", 78}, {"sfx/dac00.wav", 78}, {"sfx/dac03.wav", 78},
+        {"sfx/dac02.wav", 96},                                // handgun: pistol
+        {"sfx/dac07.wav", 98},                                // laser guns
+        {"sfx/dac01.wav", 99}, {"sfx/dac01_r5.wav", 99},      // explosions, lightning strike
+        {"sfx/fm_p20_n21.wav", 84},                           // door
+        {"sfx/fm_p19_n40.wav", 80}, {"sfx/fm_p19_n41.wav", 81}, // footsteps
+    };
+    auto it = keys.find(name);
+    return it != keys.end() ? it->second : 0;
+}
 
 static bool exists(const std::string& path) {
     SDL_PathInfo info;
@@ -44,6 +60,18 @@ void stop_all() {
 void set_restored(bool on) { restored_on = on; }
 bool restored() { return restored_on; }
 
+bool has_mt32() { return audio && audio->has_mt32(); }
+bool mt32_music() { return audio && audio->mt32_music(); }
+bool mt32_effects() { return audio && audio->mt32_effects(); }
+void set_mt32_music(bool on) { if (audio) audio->set_mt32_music(on); }
+void set_mt32_effects(bool on) { if (audio) audio->set_mt32_effects(on); }
+
+bool mt32_effect(int ch, int key) {
+    if (!mt32_effects()) return false;
+    audio->play_mt32_effect(ch & 15, key);
+    return true;
+}
+
 void program(int ch, int p) { patch[ch & 15] = p; }
 void dac_rate(int ch, int r) { rate[ch & 15] = r; }
 
@@ -60,6 +88,7 @@ void note_on(int ch, int note) {
     } else {
         std::snprintf(name, sizeof name, "sfx/fm_p%02d_n%02d.wav", patch[ch], note);
     }
+    if (int key = cm32l_key(name); key && mt32_effect(ch, key)) return;
     std::string path = dir + name;
     // tools/restore_sfx.py: the same names under sfx/hd.
     if (restored_on && ch == 15) {
