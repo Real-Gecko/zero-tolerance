@@ -57,6 +57,7 @@ constexpr float kMousePixelsPerTurnUnit = 4; // 512 units per full turn
 // the limit, beyond which the shear looks wrong and the sky picture ends.
 constexpr float kPitchPerMousePixel = 0.35f, kMaxPitch = 32;
 static bool look_on = true;
+static bool crosshair_on = true;
 static uint32_t gameplay_frame = 0; // last frame on the gameplay screen
 
 struct PlanStep {
@@ -229,6 +230,10 @@ void menu_show(const std::string& title, const std::vector<std::string>& items, 
 }
 
 void menu_hide() { menu_on = false; }
+
+bool crosshair() { return crosshair_on; }
+
+void set_crosshair(bool on) { crosshair_on = on; }
 
 bool look() { return look_on; }
 
@@ -403,6 +408,22 @@ static void draw_recess(const SDL_FRect& dst, float t, uint32_t dark, uint32_t e
     SDL_RenderFillRect(renderer, &rim);
 }
 
+// Where a shot goes: the middle column of the view, at eye level (view row 40),
+// which looking up or down moves off the middle of the screen. s = line width.
+static void draw_crosshair(float x, float y, float s) {
+    x = std::round(x), y = std::round(y);
+    const float t = std::max(1.0f, std::round(2 * s)), gap = 2 * t, arm = 3 * t;
+    const SDL_FRect arms[4] = {{x - gap - arm, y - t / 2, arm, t}, {x + gap, y - t / 2, arm, t},
+                               {x - t / 2, y - gap - arm, t, arm}, {x - t / 2, y + gap, t, arm}};
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // outline, to show on light walls
+    for (const SDL_FRect& a : arms) {
+        const SDL_FRect r{a.x - 1, a.y - 1, a.w + 2, a.h + 2};
+        SDL_RenderFillRect(renderer, &r);
+    }
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    SDL_RenderFillRects(renderer, arms, 4);
+}
+
 // The gameplay screen laid out for the window: a solid HUD panel across the
 // bottom, the 3D view above it (90 degrees across a 4:3 view), the weapon
 // standing on the panel.
@@ -452,6 +473,7 @@ static void present_gameplay() {
     SDL_RenderTexture(renderer, sky_texture, &layer_src, &sky_dst);
     SDL_FRect weapon_dst{0, top - 80 * v, float(w), 80 * v};
     SDL_RenderTexture(renderer, weapon_texture, &layer_src, &weapon_dst);
+    if (crosshair_on) draw_crosshair(float(w) / 2, top / 2 + game::hires::view_pitch * k, s);
 
     // The panel in the HUD's own colours (sampled from the frame, so fades
     // apply): body, a highlight line along the top, and a recessed slot per piece.

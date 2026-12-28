@@ -48,6 +48,9 @@ extern void (*wide_screen)(int extra);
 // it off levels the view.
 bool look();
 void set_look(bool on);
+// The crosshair on the gameplay screen (pause menu).
+bool crosshair();
+void set_crosshair(bool on);
 // Menus of the PC additions (pause menu, save slots): drawn by the host over
 // whatever screen is shown, so VRAM is untouched. Items whose bit in enabled
 // is clear are dimmed.

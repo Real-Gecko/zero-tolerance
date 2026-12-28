@@ -181,10 +181,15 @@ int run_pause_menu() {
     for (;;) {
         sel = choose("PAUSED",
                      {"SAVE", "LOAD", textures::hd() ? "TEXTURES: HD" : "TEXTURES: CLASSIC",
-                      host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF", "QUIT TO TITLE"},
-                     any_save() ? 0x1F : 0x1D, sel);
+                      host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF",
+                      host::crosshair() ? "CROSSHAIR: ON" : "CROSSHAIR: OFF", "QUIT TO TITLE"},
+                     any_save() ? 0x3F : 0x3D, sel);
         if (sel < 0) break;
-        if (sel == 4) return 1;
+        if (sel == 5) return 1;
+        if (sel == 4) {
+            host::set_crosshair(!host::crosshair());
+            continue;
+        }
         if (sel == 2) {
             textures::set_hd(!textures::hd());
             continue;
