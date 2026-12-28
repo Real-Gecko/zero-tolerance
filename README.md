@@ -79,6 +79,23 @@ picked up when the source is chosen again. No ROMs are included.
 | MT-32 music, CM-32L effects | Munt's library (macOS: `brew install mt32emu`) | CM-32L control and PCM ROMs in `mt32/` |
 | SC-55 music and effects | `tools/fetch_sc55.sh` (Nuked-SC55) | SC-55mk2 ROMs in `sc55/`: `rom1.bin`, `rom2.bin`, `rom_sm.bin`, `waverom1.bin`, `waverom2.bin` |
 
+#### Building with MT-32 and SC-55 support
+
+On macOS, from the project folder:
+
+```sh
+brew install cmake sdl3 mt32emu   # mt32emu is Munt, for MT-32
+sh tools/fetch_sc55.sh            # the SC-55 emulator, needs git
+cmake -S . -B build
+make
+```
+
+Run the `cmake` line again whenever you add Munt or the emulator to a folder that was built before:
+`make` alone does not notice them. Then put the ROMs in place (below) and run `./zt`. In the pause
+menu, `NOT BUILT` means a source was left out of the build and `NO ROMS` that its files were not
+found. Each source is optional: skip `mt32emu` or the fetch script to leave it out. The Windows
+cross-build leaves both out; Linux has not been tried.
+
 #### Where the ROMs go
 
 The MT-32 and SC-55 sources **only work with their ROM files in the right folder**. Both folders are

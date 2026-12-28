@@ -7,4 +7,4 @@ cd "$(dirname "$0")/.."
 dir=third_party/nuked-sc55
 [ -d "$dir/.git" ] || git clone https://github.com/nukeykt/Nuked-SC55 "$dir"
 git -C "$dir" checkout -q 0410d61
-echo "Nuked-SC55 ready in $dir; rebuild with make."
+echo "Nuked-SC55 ready in $dir. To include it: cmake -S . -B build && make"
