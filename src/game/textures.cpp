@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <unordered_map>
 #include <utility>
@@ -17,13 +18,16 @@ namespace game::textures {
 
 namespace {
 
-struct Sheet {
-    int cols, count, size; // size = block side in pixels
-    int pitch;             // pixels per sheet row
+struct Level {
+    int size; // block side in pixels
     std::vector<uint32_t> px;
-    std::vector<std::vector<uint32_t>> blocks; // cut out on first use
 };
-std::vector<Sheet> sheets;
+// All blocks are cut at load time: drawing reads them from several threads.
+struct Sheet {
+    std::vector<std::vector<Level>> blocks; // full size, then halves down to 32
+};
+std::vector<Sheet> originals, upscaled;
+bool hd_on = true;
 std::vector<uint8_t> skies[2]; // outdoors, indoors: 1024x64 colour indices
 
 uint32_t md_color(uint16_t c) {
@@ -100,19 +104,54 @@ struct Fit {
 
 } // namespace
 
+// Half size: a pixel is opaque when at least two of its four are, with their
+// average colour.
+static Level half(const Level& l) {
+    Level r{l.size / 2, std::vector<uint32_t>(size_t(l.size / 2) * (l.size / 2))};
+    for (int y = 0; y < r.size; y++)
+        for (int x = 0; x < r.size; x++) {
+            uint32_t n = 0, red = 0, green = 0, blue = 0;
+            for (int i = 0; i < 4; i++) {
+                uint32_t p = l.px[size_t(y * 2 + i / 2) * l.size + x * 2 + i % 2];
+                if (!(p >> 24)) continue;
+                n++;
+                red += p >> 16 & 255;
+                green += p >> 8 & 255;
+                blue += p & 255;
+            }
+            if (n >= 2) r.px[size_t(y) * r.size + x] = 0xFF000000u | red / n << 16 | green / n << 8 | blue / n;
+        }
+    return r;
+}
+
+static bool load_sheet(const std::string& path, int cols, Sheet& sh) {
+    int w, h;
+    std::vector<uint32_t> px;
+    if (!load_png(path, w, h, px)) return false;
+    const int size = w / cols;
+    if (size < 32) return false;
+    sh.blocks.resize(size_t(cols) * (h / size));
+    for (size_t n = 0; n < sh.blocks.size(); n++) {
+        Level l{size, std::vector<uint32_t>(size_t(size) * size)};
+        const size_t x0 = n % cols * size, y0 = n / cols * size;
+        for (int y = 0; y < size; y++) std::memcpy(&l.px[size_t(y) * size], &px[(y0 + y) * w + x0], size_t(size) * 4);
+        sh.blocks[n].push_back(std::move(l));
+        while (sh.blocks[n].back().size >= 64) sh.blocks[n].push_back(half(sh.blocks[n].back()));
+    }
+    return true;
+}
+
 void load(const std::string& data) {
     std::vector<std::pair<std::string, int>> files = {{"gfx/wallblocks.png", 16}, {"view/objects.png", 1}};
     for (const char* set : kSpriteSetFiles) files.push_back({std::string(set) + ".png", 1});
     for (const auto& [file, cols] : files) {
-        Sheet sh;
-        sh.cols = cols;
-        int w, h;
-        if (!load_png(data + "/" + file, w, h, sh.px)) std::exit(1);
-        sh.size = w / sh.cols;
-        sh.pitch = w;
-        sh.count = sh.cols * (h / sh.size);
-        sh.blocks.resize(size_t(sh.count));
-        sheets.push_back(std::move(sh));
+        Sheet sh, big;
+        if (!load_sheet(data + "/" + file, cols, sh)) std::exit(1);
+        const std::string path = data + "/hd/" + file;
+        if (SDL_GetPathInfo(path.c_str(), nullptr)) load_sheet(path, cols, big);
+        if (big.blocks.size() != sh.blocks.size()) big = {}; // missing or wrong: the original
+        originals.push_back(std::move(sh));
+        upscaled.push_back(std::move(big));
     }
     for (int i = 0; i < 2; i++) {
         std::string path = data + (i ? "/view/sky_in.png" : "/view/sky_out.png");
@@ -134,19 +173,27 @@ int sky(bool indoor, int x, int row) {
     return s.empty() ? 0 : s[size_t(row) * 1024 + size_t(x)] & 15;
 }
 
-Block block(int sheet, int index) {
-    static const uint32_t blank[32 * 32] = {};
-    Sheet& s = sheets[size_t(sheet)];
-    if (index < 0 || index >= s.count) return {blank, 32};
-    std::vector<uint32_t>& px = s.blocks[size_t(index)];
-    if (px.empty()) {
-        int x0 = index % s.cols * s.size, y0 = index / s.cols * s.size;
-        px.resize(size_t(s.size) * s.size);
-        for (int y = 0; y < s.size; y++)
-            std::memcpy(&px[size_t(y) * s.size], &s.px[size_t(y0 + y) * s.pitch + x0], size_t(s.size) * 4);
-    }
-    return {px.data(), s.size};
+static const uint32_t blank[32 * 32] = {};
+
+Block original(int sheet, int index) {
+    const Sheet& s = originals[size_t(sheet)];
+    if (index < 0 || size_t(index) >= s.blocks.size()) return {blank, 32};
+    const Level& l = s.blocks[size_t(index)].front();
+    return {l.px.data(), l.size};
 }
+
+Block block(int sheet, int index, float pixels) {
+    const Sheet& big = upscaled[size_t(sheet)];
+    if (!hd_on || big.blocks.empty()) return original(sheet, index);
+    if (index < 0 || size_t(index) >= big.blocks.size()) return {blank, 32};
+    const std::vector<Level>& levels = big.blocks[size_t(index)];
+    size_t i = 0;
+    while (i + 1 < levels.size() && float(levels[i + 1].size) >= pixels) i++;
+    return {levels[i].px.data(), levels[i].size};
+}
+
+void set_hd(bool on) { hd_on = on; }
+bool hd() { return hd_on; }
 
 Xf identity() {
     Xf r{};
@@ -184,7 +231,9 @@ uint32_t apply(const Xf& x, uint32_t argb) {
 }
 
 const Xf& shade(const uint8_t* table) {
+    static std::mutex lock;
     static std::unordered_map<const uint8_t*, Xf> fits;
+    std::lock_guard<std::mutex> guard(lock);
     auto it = fits.find(table);
     if (it != fits.end()) return it->second;
     Fit fit;

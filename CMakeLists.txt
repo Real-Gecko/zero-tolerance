@@ -8,6 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 find_package(SDL3 REQUIRED CONFIG)
+find_package(Threads REQUIRED)
 
 file(GLOB ZT_GAME_SOURCES CONFIGURE_DEPENDS src/game/*.cpp)
 add_executable(zt
@@ -26,7 +27,7 @@ add_executable(zt
 target_compile_options(zt PRIVATE -Wall -Wextra)
 set_source_files_properties(src/audio.cpp src/music.cpp src/ymfm/ymfm_opn.cpp src/ymfm/ymfm_adpcm.cpp
   src/ymfm/ymfm_ssg.cpp PROPERTIES COMPILE_OPTIONS -Wno-unused-parameter)
-target_link_libraries(zt PRIVATE SDL3::SDL3)
+target_link_libraries(zt PRIVATE SDL3::SDL3 Threads::Threads)
 
 # Rebuilds the upscaled sheets in data/hd (make hd).
 add_executable(upscale EXCLUDE_FROM_ALL tools/upscale.cpp)

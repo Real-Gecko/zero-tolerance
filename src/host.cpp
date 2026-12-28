@@ -6,6 +6,7 @@
 #include "game/state.hpp"
 #include "game/display.hpp"
 #include "input.hpp"
+#include "parallel.hpp"
 #include "md/gems.hpp"
 #include "game/display.hpp"
 #include "game/hires.hpp"
@@ -195,6 +196,7 @@ bool init(const Options& o) {
     }
     game::display::reset();
     game::textures::load(opt.data);
+    game::textures::set_hd(!opt.classic);
     next_tick = SDL_GetTicksNS();
     return true;
 }
@@ -270,17 +272,18 @@ static bool back_sprite(uint16_t entry) {
 }
 static bool front_sprite(uint16_t entry) { return !weapon_sprite(entry) && (entry & 0x8000); }
 
-// The 3D view at twice the original resolution (game::hires), as many rows as
-// the window's aspect needs, over the backdrop.
+// The 3D view (game::hires) at the window's resolution, capped at 1920 columns
+// (classic: twice the original), as many rows as the window's aspect needs,
+// over the backdrop.
 static void draw_view(int w, int h) {
-    int vw = int(std::lround(512 * game::hires::shown.tan));
+    int vw = game::textures::hd() ? std::clamp(w, 1, 1920) : int(std::lround(512 * game::hires::shown.tan));
     int vh = std::max(1, int(std::lround(double(vw) * h / std::max(1, w))));
     static std::vector<uint32_t> argb;
     static int tw = 0, th = 0;
     if (vw != tw || vh != th) {
         if (view_texture) SDL_DestroyTexture(view_texture);
         view_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, vw, vh);
-        SDL_SetTextureScaleMode(view_texture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureScaleMode(view_texture, SDL_SCALEMODE_PIXELART);
         tw = vw;
         th = vh;
     }
@@ -293,8 +296,9 @@ static void draw_view(int w, int h) {
     game::display::compose(back, 320, 0, 320, {false, back_sprite, true});
     // Screen position of the view in the 320x224 picture: x 32-288 for the
     // middle 90 degrees, rows 40-120.
-    float k = 2, x0 = 32 - 128 * (game::hires::shown.tan - 1);
-    for (int y = 0; y < vh; y++) {
+    const float k = float(vw) / (256 * game::hires::shown.tan), x0 = 32 - 128 * (game::hires::shown.tan - 1);
+    parallel_ranges(vh, [&](int top, int bottom) {
+    for (int y = top; y < bottom; y++) {
         int sy = int(std::floor(80 + (float(y) + 0.5f - float(vh) / 2) / k));
         for (int x = 0; x < vw; x++) {
             uint32_t& c = argb[size_t(y) * vw + x];
@@ -307,6 +311,7 @@ static void draw_view(int w, int h) {
             }
         }
     }
+    });
     SDL_UpdateTexture(view_texture, nullptr, argb.data(), vw * 4);
     SDL_FRect dst{0, 0, float(w), float(h)};
     SDL_RenderTexture(renderer, view_texture, nullptr, &dst);
@@ -519,6 +524,8 @@ void frame() {
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_RETURN &&
                 (e.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F2)
+                game::textures::set_hd(!game::textures::hd()); // HD / classic graphics
             // Mouse look captures the mouse; Escape releases it, a click takes it
             // back (that click does not fire).
             if (text_on) {

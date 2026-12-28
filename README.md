@@ -23,7 +23,8 @@ don't need to supply anything.
 ## What the port does
 
 - Runs the original game logic, so levels, enemies and saves behave as on the console.
-- Draws the 3D view with its own renderer, at the console's 320x224.
+- Draws the 3D view with its own renderer at the window's resolution, with upscaled walls,
+  sprites. F2 switches to the classic look.
 - Plays the music on an emulated YM2612 sound chip, as the console does. Sound effects come
   from the original data.
 - Adds mouse look and gamepad support.
@@ -52,6 +53,7 @@ Get the zip for your system from [Releases](../../releases):
 | Pad A / B / C | Z / X / C | South / West / East |
 | Pad Start | Enter | Start (outside gameplay) |
 | Fullscreen | Alt+Enter | |
+| HD / classic graphics | F2 | |
 
 The original pad is the arrows (or the gamepad's D-pad), Z/X/C (South/West/East) and
 Enter. Everything else is a separate PC control that works only in gameplay.
@@ -64,6 +66,7 @@ Escape opens the pause menu and releases the mouse, a click captures it again.
 | --- | --- |
 | `--data <dir>` | Game data folder (default `data`) |
 | `--scale <n>` | Window size as a multiple of 320x224 (default 3) |
+| `--classic` | Start with the original textures and view resolution |
 
 Saves go to `%APPDATA%\ZeroTolerance\zt` on Windows and `~/.local/share/ZeroTolerance/zt`
 on Linux.
