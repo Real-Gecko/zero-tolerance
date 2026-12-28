@@ -275,7 +275,7 @@ void Audio::set_effects(Effects effects) {
     SDL_UnlockMutex(m.mutex);
 }
 
-bool Audio::play_synth_effect(int channel, int key) {
+bool Audio::play_synth_effect(int channel, int key, int velocity) {
     Impl& m = *impl_;
     const bool mt = m.effects_from == Effects::CM32L && m.mt32_ok;
     const bool sc = m.effects_from == Effects::SC55 && m.sc55_ok;
@@ -284,8 +284,8 @@ bool Audio::play_synth_effect(int channel, int key) {
     std::erase_if(m.voices, [&](const Impl::Voice& v) { return v.channel == channel; });
     m.mt32.effect_off(channel);
     m.sc55.effect_off(channel);
-    if (mt) m.mt32.effect_on(channel, key);
-    else m.sc55.effect_on(channel, key);
+    if (mt) m.mt32.effect_on(channel, key, velocity);
+    else m.sc55.effect_on(channel, key, velocity);
     SDL_UnlockMutex(m.mutex);
     return true;
 }

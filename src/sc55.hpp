@@ -16,7 +16,7 @@ public:
     void play(const std::string& midi_path); // loops
     void stop();
     // key is the CM-32L one for the effect; a channel holds one at a time.
-    void effect_on(int channel, int key);
+    void effect_on(int channel, int key, int velocity);
     void effect_off(int channel);
     void render(float* out, int frames); // stereo, overwritten
 

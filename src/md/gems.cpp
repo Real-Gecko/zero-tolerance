@@ -30,6 +30,11 @@ static int cm32l_key(const std::string& name) {
     return it != keys.end() ? it->second : 0;
 }
 
+// How loud footsteps are against the other effects: on the synthesisers and
+// for the samples.
+constexpr int kFootstepVelocity = 60;
+constexpr float kFootstepGain = 0.35f;
+
 static bool exists(const std::string& path) {
     SDL_PathInfo info;
     return SDL_GetPathInfo(path.c_str(), &info);
@@ -122,7 +127,9 @@ bool select_effects(const std::string& name) {
     return false;
 }
 
-bool synth_effect(int ch, int key) { return audio && audio->play_synth_effect(ch & 15, key); }
+bool synth_effect(int ch, int key, int velocity) {
+    return audio && audio->play_synth_effect(ch & 15, key, velocity);
+}
 
 void program(int ch, int p) { patch[ch & 15] = p; }
 void dac_rate(int ch, int r) { rate[ch & 15] = r; }
@@ -140,7 +147,10 @@ void note_on(int ch, int note) {
     } else {
         std::snprintf(name, sizeof name, "sfx/fm_p%02d_n%02d.wav", patch[ch], note);
     }
-    if (int key = cm32l_key(name); key && synth_effect(ch, key)) return;
+    const int key = cm32l_key(name);
+    // Footsteps repeat all the time while walking, so they are kept low.
+    const bool footstep = key == 80 || key == 81;
+    if (key && synth_effect(ch, key, footstep ? kFootstepVelocity : 127)) return;
     std::string path = dir + name;
     // tools/restore_sfx.py: the same names under sfx/hd.
     if (restored_on && ch == 15) {
@@ -150,6 +160,7 @@ void note_on(int ch, int note) {
     // DGen's levels: a full-scale DAC sample is 0.375 of the output; the FM
     // effects were recorded in MAME, which is 4 times quieter.
     float gain = ch == 15 ? 0.375f : 4.0f;
+    if (footstep) gain *= kFootstepGain;
     if (exists(path)) audio->play_sfx(path, ch, gain);
 }
 

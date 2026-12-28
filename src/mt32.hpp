@@ -14,7 +14,7 @@ public:
     bool open(const std::string& rom_dir, int out_rate);
     void play(const std::string& midi_path); // loops
     void stop();
-    void effect_on(int channel, int key); // a channel holds one effect at a time
+    void effect_on(int channel, int key, int velocity); // a channel holds one effect at a time
     void effect_off(int channel);
     // Both advance by `frames` stereo frames; the buffers are overwritten.
     void render(float* music, float* effects, int frames);

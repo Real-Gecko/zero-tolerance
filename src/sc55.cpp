@@ -9,7 +9,7 @@ bool Sc55::built() { return false; }
 bool Sc55::open(const std::string&, int) { return false; }
 void Sc55::play(const std::string&) {}
 void Sc55::stop() {}
-void Sc55::effect_on(int, int) {}
+void Sc55::effect_on(int, int, int) {}
 void Sc55::effect_off(int) {}
 void Sc55::render(float*, int) {}
 
@@ -103,11 +103,11 @@ void Sc55::stop() {
     impl_->player.set(nullptr);
 }
 
-void Sc55::effect_on(int channel, int key) {
+void Sc55::effect_on(int channel, int key, int velocity) {
     if (!impl_) return;
     effect_off(channel);
     impl_->keys[channel & 15] = key + kKeyOffset;
-    send(0x90 | kEffects, key + kKeyOffset, 127);
+    send(0x90 | kEffects, key + kKeyOffset, velocity);
 }
 
 void Sc55::effect_off(int channel) {

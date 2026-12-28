@@ -30,7 +30,7 @@ public:
     const char* missing(Effects e) const;
     // Plays the effect (by CM-32L key) on the chosen synthesiser; false if the
     // samples are to be played.
-    bool play_synth_effect(int channel, int key);
+    bool play_synth_effect(int channel, int key, int velocity);
 
 private:
     struct Impl;

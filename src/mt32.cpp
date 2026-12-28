@@ -11,7 +11,7 @@ bool Mt32::built() { return false; }
 bool Mt32::open(const std::string&, int) { return false; }
 void Mt32::play(const std::string&) {}
 void Mt32::stop() {}
-void Mt32::effect_on(int, int) {}
+void Mt32::effect_on(int, int, int) {}
 void Mt32::effect_off(int) {}
 void Mt32::render(float*, float*, int) {}
 
@@ -129,10 +129,10 @@ void Mt32::stop() {
     impl_->player.set(nullptr);
 }
 
-void Mt32::effect_on(int channel, int key) {
+void Mt32::effect_on(int channel, int key, int velocity) {
     effect_off(channel);
     impl_->keys[channel & 15] = key;
-    impl_->effects.synth.playMsgNow(uint32_t(0x99 | key << 8 | 127 << 16));
+    impl_->effects.synth.playMsgNow(uint32_t(0x99 | key << 8 | velocity << 16));
 }
 
 void Mt32::effect_off(int channel) {

@@ -28,7 +28,7 @@ bool select_music(const std::string& name);   // fm, mt32, sc55
 bool select_effects(const std::string& name); // original, restored, cm32l, sc55
 // Plays the synthesiser's effect (by CM-32L key) in place of the game's own,
 // if one is chosen and there.
-bool synth_effect(int ch, int key);
+bool synth_effect(int ch, int key, int velocity = 127);
 void note_on(int ch, int note);
 void note_off(int ch, int note);
 
