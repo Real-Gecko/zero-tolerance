@@ -79,6 +79,10 @@ make win    # Windows cross-build with mingw-w64: zt.exe and its DLLs
 
 `make win` downloads the official SDL3 Windows release into `build/win-deps`.
 
+`make hd` rebuilds the 4x wall and sprite sheets in `data/hd` from the originals
+(`tools/upscale.cpp`). A sheet there can also be repainted by hand: any multiple of 32 pixels
+per block works, indexed or RGBA.
+
 Pushing a tag runs `.github/workflows/release.yml`, which builds both versions and attaches
 the archives to a GitHub release.
 

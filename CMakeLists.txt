@@ -27,6 +27,10 @@ target_compile_options(zt PRIVATE -Wall -Wextra)
 set_source_files_properties(src/audio.cpp src/music.cpp src/ymfm/ymfm_opn.cpp src/ymfm/ymfm_adpcm.cpp
   src/ymfm/ymfm_ssg.cpp PROPERTIES COMPILE_OPTIONS -Wno-unused-parameter)
 target_link_libraries(zt PRIVATE SDL3::SDL3)
+
+# Rebuilds the upscaled sheets in data/hd (make hd).
+add_executable(upscale EXCLUDE_FROM_ALL tools/upscale.cpp)
+target_link_libraries(upscale PRIVATE SDL3::SDL3)
 if(WIN32)
   # No console window; no MinGW runtime DLLs to ship; no debug info from the
   # static MinGW libraries.
