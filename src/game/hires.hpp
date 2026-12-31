@@ -42,6 +42,9 @@ struct Frame {
 
 // Tangent of half the horizontal field of view (1 = the original 90 degrees).
 extern float view_tan;
+// Looking up (positive) or down: the picture moved this many view rows
+// (y-shearing). Only for draw(); the game itself still looks level.
+extern float view_pitch;
 
 extern Frame rendered; // the last finished Render3DView
 extern Frame shown;    // the one on screen

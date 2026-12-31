@@ -4,7 +4,8 @@
 // A block is 32x32 pixels (wall texture halves, sprite pieces) of a sheet:
 // gfx/wallblocks.png (16 per row), view/objects.png and the sprite sets
 // view/set_*.png (one per row). A sheet may be replaced by one at any
-// multiple of 32 pixels per block, indexed or RGBA.
+// multiple of 32 pixels per block, indexed or RGBA. Sheets of the same name in
+// data/hd (tools/upscale.cpp) are drawn instead unless HD is off.
 #pragma once
 
 #include <cstdint>
@@ -21,8 +22,15 @@ struct Block {
 // game::SpriteSet.
 enum : uint8_t { kWalls, kObjects, kSets };
 void load(const std::string& data);
-// Block index of a sheet; transparent when the sheet has no such block.
-Block block(int sheet, int index);
+// Block index of a sheet as it is to be drawn over `pixels` screen pixels (an
+// upscaled block is filtered down for distance); transparent when the sheet
+// has no such block.
+Block block(int sheet, int index, float pixels);
+// The block of the original sheet, for the game's own pixel tests.
+Block original(int sheet, int index);
+// Upscaled sheets on or off.
+void set_hd(bool on);
+bool hd();
 // The 64 rows above a backdrop map (data/view/sky_out.png, sky_in.png from
 // tools/extend_sky.py): colour of palette line 2 at x 0-1023, row 0-63 =
 // map rows -64..-1; 0 = transparent.

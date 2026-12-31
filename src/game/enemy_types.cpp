@@ -1,5 +1,6 @@
 // The AI, drawing and hit handlers of the enemy types (templates 0xAB0C,
 // second state 0xAC88), in ROM order.
+#include "../md/gems.hpp"
 #include "enemy.hpp"
 #include "m68k.hpp"
 #include "render.hpp"
@@ -54,6 +55,10 @@ void t1_decide(Enemy* a0) {
 }
 
 void t1_shot_sound(Enemy* a0) {
+    // PC: these two also make the thunder (sky.cpp), so a synthesiser's gunshot
+    // stands in for them here rather than by sample.
+    if (a0->level == uint8_t(st.cur_level) && !sound_muted && (sound_options & 4) && md::gems::synth_effect(13, 96))
+        return;
     EnemySound(a0, 0x68);
     EnemySound(a0, 0x97);
 }

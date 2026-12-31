@@ -3,8 +3,10 @@
 
 #include "display.hpp"
 #include "game.hpp"
+#include "textures.hpp"
 
 #include "../host.hpp"
+#include "../md/gems.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -178,9 +180,35 @@ int take_load() {
 int run_pause_menu() {
     int sel = 0;
     for (;;) {
-        sel = choose("PAUSED", {"SAVE", "LOAD", "QUIT TO TITLE"}, any_save() ? 7 : 5, sel);
+        sel = choose("PAUSED",
+                     {"SAVE", "LOAD", textures::hd() ? "TEXTURES: HD" : "TEXTURES: CLASSIC",
+                      host::look() ? "LOOK UP-DOWN: ON" : "LOOK UP-DOWN: OFF",
+                      host::crosshair() ? "CROSSHAIR: ON" : "CROSSHAIR: OFF",
+                      "MUSIC: " + md::gems::music_label(), "EFFECTS: " + md::gems::effects_label(),
+                      "QUIT TO TITLE"},
+                     any_save() ? 0xFF : 0xFD, sel);
         if (sel < 0) break;
-        if (sel == 2) return 1;
+        if (sel == 7) return 1;
+        if (sel == 6) {
+            md::gems::next_effects();
+            continue;
+        }
+        if (sel == 5) {
+            md::gems::next_music();
+            continue;
+        }
+        if (sel == 4) {
+            host::set_crosshair(!host::crosshair());
+            continue;
+        }
+        if (sel == 2) {
+            textures::set_hd(!textures::hd());
+            continue;
+        }
+        if (sel == 3) {
+            host::set_look(!host::look());
+            continue;
+        }
         uint32_t enabled = sel == 0 ? 15 : saved_slots();
         int slot = choose(sel == 0 ? "SAVE TO" : "LOAD FROM", slot_labels(), enabled, sel == 0 ? 0 : first(enabled));
         if (slot < 0) continue;

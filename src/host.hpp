@@ -12,6 +12,9 @@ struct Options {
     int scale = 3;
     std::string plan;   // test plan, same format as tools/mame/harness.lua
     bool headless = false; // no window, no audio, no frame pacing
+    bool classic = false;  // original textures and view resolution (F2)
+    bool no_look = false;  // no looking up and down (F3)
+    std::string music, effects; // sound sources to start with (md/gems.hpp)
     int64_t seed = -1;  // replaces the random seed the game takes from the HV counter
 };
 
@@ -42,6 +45,15 @@ bool any_pressed();
 // Set by a screen that can be shown wider than 320 pixels: called before the
 // wide render with the extra columns per side; VRAM is restored after it.
 extern void (*wide_screen)(int extra);
+// Closes the game (the window's close button, the title menu's EXIT).
+[[noreturn]] void quit();
+// Looking up and down with the mouse or right stick (F3, pause menu); turning
+// it off levels the view.
+bool look();
+void set_look(bool on);
+// The crosshair on the gameplay screen (pause menu).
+bool crosshair();
+void set_crosshair(bool on);
 // Menus of the PC additions (pause menu, save slots): drawn by the host over
 // whatever screen is shown, so VRAM is untouched. Items whose bit in enabled
 // is clear are dimmed.

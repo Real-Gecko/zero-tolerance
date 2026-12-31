@@ -6,6 +6,8 @@
 #include "game/state.hpp"
 #include "game/display.hpp"
 #include "input.hpp"
+#include "parallel.hpp"
+#include "upscale.hpp"
 #include "md/gems.hpp"
 #include "game/display.hpp"
 #include "game/hires.hpp"
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -35,8 +38,6 @@ static SDL_Renderer* renderer = nullptr;
 static SDL_Texture* texture = nullptr;
 static SDL_Texture* wide_texture = nullptr; // screens shown wider (wide_screen)
 static SDL_Texture* view_texture = nullptr; // the high resolution 3D view
-static SDL_Texture* sky_texture = nullptr;   // sprites in the view (sky)
-static SDL_Texture* weapon_texture = nullptr;
 static SDL_Texture* hud_texture = nullptr;
 static SDL_Texture* menu_texture = nullptr; // pause menu screen
 static Audio* audio = nullptr;
@@ -52,6 +53,12 @@ static std::string typed;
 static uint32_t mouse_read_frame = 0;
 static float mouse_rest = 0;
 constexpr float kMousePixelsPerTurnUnit = 4; // 512 units per full turn
+// Look up and down (game::hires::view_pitch): view rows per mouse pixel, and
+// the limit, beyond which the shear looks wrong and the sky picture ends.
+constexpr float kPitchPerMousePixel = 0.35f, kMaxPitch = 32;
+static bool look_on = true;
+static bool crosshair_on = true;
+static uint32_t gameplay_frame = 0; // last frame on the gameplay screen
 
 struct PlanStep {
     std::string cmd, arg;
@@ -84,7 +91,7 @@ static void save_snap(const std::string& path) {
     }
 }
 
-static void quit() {
+void quit() {
     md::gems::init(nullptr, opt.data);
     delete audio; // before SDL_Quit, which closes the audio device under it
     audio = nullptr;
@@ -127,6 +134,8 @@ static void run_plan() {
                 SDL_SavePNG(v, s.arg.c_str());
                 SDL_DestroySurface(v);
             }
+        } else if (s.cmd == "look") { // tests: look up (rows, negative = down)
+            game::hires::view_pitch = std::stof(s.arg);
         } else if (s.cmd == "ram") { // tests: the game state
             std::ofstream f(s.arg, std::ios::binary);
             f.write(reinterpret_cast<const char*>(&game::st), sizeof game::st);
@@ -172,7 +181,9 @@ bool init(const Options& o) {
     }
     if (!opt.headless) {
         if (!SDL_CreateWindowAndRenderer("Zero Tolerance", 320 * opt.scale, 224 * opt.scale,
-                                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN, &window, &renderer)) {
+                                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN |
+                                             SDL_WINDOW_HIGH_PIXEL_DENSITY,
+                                         &window, &renderer)) {
             std::fprintf(stderr, "window: %s\n", SDL_GetError());
             return false;
         }
@@ -183,7 +194,7 @@ bool init(const Options& o) {
         SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
         wide_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 1024, 240);
         SDL_SetTextureScaleMode(wide_texture, SDL_SCALEMODE_NEAREST);
-        for (SDL_Texture** t : {&sky_texture, &weapon_texture, &hud_texture, &menu_texture}) {
+        for (SDL_Texture** t : {&hud_texture, &menu_texture}) {
             *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 240);
             SDL_SetTextureScaleMode(*t, SDL_SCALEMODE_NEAREST);
             SDL_SetTextureBlendMode(*t, SDL_BLENDMODE_BLEND);
@@ -191,10 +202,18 @@ bool init(const Options& o) {
         SDL_SetTextureScaleMode(hud_texture, SDL_SCALEMODE_PIXELART); // fractional panel scale
         SDL_SetTextureScaleMode(menu_texture, SDL_SCALEMODE_PIXELART);
         audio = new Audio;
-        if (audio->init(opt.data)) md::gems::init(audio, opt.data);
+        if (audio->init(opt.data)) {
+            md::gems::init(audio, opt.data);
+            if (!opt.music.empty() && !md::gems::select_music(opt.music))
+                SDL_Log("--music: fm, mt32 or sc55");
+            if (!opt.effects.empty() && !md::gems::select_effects(opt.effects))
+                SDL_Log("--effects: original, restored, cm32l or sc55");
+        }
     }
     game::display::reset();
     game::textures::load(opt.data);
+    game::textures::set_hd(!opt.classic);
+    look_on = !opt.no_look;
     next_tick = SDL_GetTicksNS();
     return true;
 }
@@ -219,6 +238,17 @@ void menu_show(const std::string& title, const std::vector<std::string>& items, 
 }
 
 void menu_hide() { menu_on = false; }
+
+bool crosshair() { return crosshair_on; }
+
+void set_crosshair(bool on) { crosshair_on = on; }
+
+bool look() { return look_on; }
+
+void set_look(bool on) {
+    look_on = on;
+    if (!on) game::hires::view_pitch = 0;
+}
 
 bool take_menu_request() {
     bool r = esc_requested;
@@ -251,6 +281,47 @@ int mouse_turn() {
     return n;
 }
 
+// The 2D layers are 4 times the console's resolution in HD.
+static int scale_2d() { return game::textures::hd() ? 4 : 1; }
+
+// A 2D sprite layer of the console's picture (weapon, sky), upscaled in HD and
+// remembered so an unchanged one costs a comparison. Screens with text (HUD,
+// menus, story) are not filtered: the small fonts would lose their shapes.
+struct Layer {
+    SDL_Texture* tex = nullptr;
+    int w = 0, h = 0, scale = 0;
+    std::vector<uint32_t> last, x2, x4;
+
+    SDL_Texture* update(const uint32_t* px, int nw, int nh) {
+        const int s = scale_2d();
+        const bool resized = !tex || nw != w || nh != h || s != scale;
+        if (resized) {
+            if (tex) SDL_DestroyTexture(tex);
+            w = nw, h = nh, scale = s;
+            tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w * s, h * s);
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_PIXELART);
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        } else if (!std::memcmp(last.data(), px, last.size() * 4))
+            return tex;
+        last.assign(px, px + size_t(w) * h);
+        if (s == 1) SDL_UpdateTexture(tex, nullptr, px, w * 4);
+        else {
+            x2.resize(last.size() * 4);
+            x4.resize(last.size() * 16);
+            upscale::mmpx2(px, w, h, x2.data());
+            upscale::mmpx2(x2.data(), w * 2, h * 2, x4.data());
+            SDL_UpdateTexture(tex, nullptr, x4.data(), w * 4 * 4);
+        }
+        return tex;
+    }
+};
+
+// A rectangle of the console's picture in a Layer's texture.
+static SDL_FRect in_layer(const SDL_FRect& r) {
+    const float s = float(scale_2d());
+    return {r.x * s, r.y * s, r.w * s, r.h * s};
+}
+
 // The gameplay screen: the 3D view tiles in plane B at 0xC288 (0x29DA).
 static bool gameplay_screen() {
     return game::display::ntB == 0xC000 && game::display::planeB[0x144] == 0x8001 &&
@@ -270,17 +341,18 @@ static bool back_sprite(uint16_t entry) {
 }
 static bool front_sprite(uint16_t entry) { return !weapon_sprite(entry) && (entry & 0x8000); }
 
-// The 3D view at twice the original resolution (game::hires), as many rows as
-// the window's aspect needs, over the backdrop.
+// The 3D view (game::hires) at the window's resolution, capped at 3840 columns
+// (classic: twice the original), as many rows as the window's aspect needs,
+// over the backdrop.
 static void draw_view(int w, int h) {
-    int vw = int(std::lround(512 * game::hires::shown.tan));
+    int vw = game::textures::hd() ? std::clamp(w, 1, 3840) : int(std::lround(512 * game::hires::shown.tan));
     int vh = std::max(1, int(std::lround(double(vw) * h / std::max(1, w))));
     static std::vector<uint32_t> argb;
     static int tw = 0, th = 0;
     if (vw != tw || vh != th) {
         if (view_texture) SDL_DestroyTexture(view_texture);
         view_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, vw, vh);
-        SDL_SetTextureScaleMode(view_texture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureScaleMode(view_texture, SDL_SCALEMODE_PIXELART);
         tw = vw;
         th = vh;
     }
@@ -293,9 +365,10 @@ static void draw_view(int w, int h) {
     game::display::compose(back, 320, 0, 320, {false, back_sprite, true});
     // Screen position of the view in the 320x224 picture: x 32-288 for the
     // middle 90 degrees, rows 40-120.
-    float k = 2, x0 = 32 - 128 * (game::hires::shown.tan - 1);
-    for (int y = 0; y < vh; y++) {
-        int sy = int(std::floor(80 + (float(y) + 0.5f - float(vh) / 2) / k));
+    const float k = float(vw) / (256 * game::hires::shown.tan), x0 = 32 - 128 * (game::hires::shown.tan - 1);
+    parallel_ranges(vh, [&](int top, int bottom) {
+    for (int y = top; y < bottom; y++) {
+        int sy = int(std::floor(80 - game::hires::view_pitch + (float(y) + 0.5f - float(vh) / 2) / k));
         for (int x = 0; x < vw; x++) {
             uint32_t& c = argb[size_t(y) * vw + x];
             if (!c) {
@@ -307,6 +380,7 @@ static void draw_view(int w, int h) {
             }
         }
     }
+    });
     SDL_UpdateTexture(view_texture, nullptr, argb.data(), vw * 4);
     SDL_FRect dst{0, 0, float(w), float(h)};
     SDL_RenderTexture(renderer, view_texture, nullptr, &dst);
@@ -342,6 +416,22 @@ static void draw_recess(const SDL_FRect& dst, float t, uint32_t dark, uint32_t e
     SDL_RenderFillRect(renderer, &rim);
 }
 
+// Where a shot goes: the middle column of the view, at eye level (view row 40),
+// which looking up or down moves off the middle of the screen. s = line width.
+static void draw_crosshair(float x, float y, float s) {
+    x = std::round(x), y = std::round(y);
+    const float t = std::max(1.0f, std::round(2 * s)), gap = 2 * t, arm = 3 * t;
+    const SDL_FRect arms[4] = {{x - gap - arm, y - t / 2, arm, t}, {x + gap, y - t / 2, arm, t},
+                               {x - t / 2, y - gap - arm, t, arm}, {x - t / 2, y + gap, t, arm}};
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // outline, to show on light walls
+    for (const SDL_FRect& a : arms) {
+        const SDL_FRect r{a.x - 1, a.y - 1, a.w + 2, a.h + 2};
+        SDL_RenderFillRect(renderer, &r);
+    }
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    SDL_RenderFillRects(renderer, arms, 4);
+}
+
 // The gameplay screen laid out for the window: a solid HUD panel across the
 // bottom, the 3D view above it (90 degrees across a 4:3 view), the weapon
 // standing on the panel.
@@ -349,8 +439,9 @@ static void present_gameplay() {
     static uint32_t sky[320 * 240], weapon[320 * 240];
     game::display::compose(sky, 320, 0, 320, {false, front_sprite, true});
     game::display::compose(weapon, 320, 0, 320, {false, weapon_sprite, true});
-    SDL_UpdateTexture(sky_texture, nullptr, sky, 320 * 4);
-    SDL_UpdateTexture(weapon_texture, nullptr, weapon, 320 * 4);
+    static Layer sky_layer, weapon_layer;
+    SDL_Texture* sky_texture = sky_layer.update(sky, 320, 224);
+    SDL_Texture* weapon_texture = weapon_layer.update(weapon, 320, 224);
     int w, h;
     SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
     SDL_GetCurrentRenderOutputSize(renderer, &w, &h);
@@ -385,10 +476,12 @@ static void present_gameplay() {
     // The sky sprites cover the middle 90 degrees.
     float k = float(w) / (256 * game::hires::shown.tan), v = float(w) / 256;
     SDL_FRect view_src{32, 40, 256, 80};
-    SDL_FRect sky_dst{(float(w) - 256 * k) / 2, top / 2 - 40 * k, 256 * k, 80 * k};
-    SDL_RenderTexture(renderer, sky_texture, &view_src, &sky_dst);
+    SDL_FRect sky_dst{(float(w) - 256 * k) / 2, top / 2 - (40 - game::hires::view_pitch) * k, 256 * k, 80 * k};
+    const SDL_FRect layer_src = in_layer(view_src);
+    SDL_RenderTexture(renderer, sky_texture, &layer_src, &sky_dst);
     SDL_FRect weapon_dst{0, top - 80 * v, float(w), 80 * v};
-    SDL_RenderTexture(renderer, weapon_texture, &view_src, &weapon_dst);
+    SDL_RenderTexture(renderer, weapon_texture, &layer_src, &weapon_dst);
+    if (crosshair_on) draw_crosshair(float(w) / 2, top / 2 + game::hires::view_pitch * k, s);
 
     // The panel in the HUD's own colours (sampled from the frame, so fades
     // apply): body, a highlight line along the top, and a recessed slot per piece.
@@ -519,6 +612,11 @@ void frame() {
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_RETURN &&
                 (e.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F2)
+                game::textures::set_hd(!game::textures::hd()); // HD / classic graphics
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F3) {
+                set_look(!look_on);
+            }
             // Mouse look captures the mouse; Escape releases it, a click takes it
             // back (that click does not fire).
             if (text_on) {
@@ -543,6 +641,16 @@ void frame() {
         }
         input.update();
         held |= input.held();
+        // Look up and down, in gameplay only. The view is level again after two
+        // seconds away from it (menus, a new level, the title).
+        const float dy = input.take_mouse_y();
+        if (gameplay_screen()) {
+            gameplay_frame = frame_count;
+            if (look_on && !menu_on)
+                game::hires::view_pitch =
+                    std::clamp(game::hires::view_pitch - dy * kPitchPerMousePixel, -kMaxPitch, kMaxPitch);
+        } else if (frame_count - gameplay_frame > 120)
+            game::hires::view_pitch = 0;
         // Drop mouse motion nobody asked for (menus), so it does not turn the
         // player when gameplay starts.
         if (frame_count - mouse_read_frame > 10) {

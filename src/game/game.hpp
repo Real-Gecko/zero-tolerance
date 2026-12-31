@@ -8,6 +8,7 @@
 #include "state.hpp"
 #include "tables.hpp"
 
+#include <array>
 #include <map>
 #include <vector>
 
@@ -258,13 +259,17 @@ inline const std::vector<uint8_t>& demo_inputs() {
     return assets::hex(files[st.cur_area == 0 ? 0 : st.cur_area == 1 ? 1 : 2]);
 }
 // The backdrop map (st.backdrop_in): 128x16 cells, tiles at 0x141.
+// The render threads call this, so both maps are built once, under the static's
+// lock: after a load from the title no other code has built them yet.
 inline const uint16_t* backdrop_map() {
-    static std::vector<uint16_t> maps[2];
-    std::vector<uint16_t>& m = maps[st.backdrop_in ? 1 : 0];
-    if (m.empty())
-        for (uint16_t e : assets::tilemap(st.backdrop_in ? "render/panorama_in.png" : "render/panorama_out.png").map)
-            m.push_back(uint16_t(e + 0x141));
-    return m.data();
+    static const std::array<std::vector<uint16_t>, 2> maps = [] {
+        std::array<std::vector<uint16_t>, 2> r;
+        const char* files[2] = {"render/panorama_out.png", "render/panorama_in.png"};
+        for (int i = 0; i < 2; i++)
+            for (uint16_t e : assets::tilemap(files[i]).map) r[i].push_back(uint16_t(e + 0x141));
+        return r;
+    }();
+    return maps[st.backdrop_in ? 1 : 0].data();
 }
 uint16_t UpdateBackdrop();
 void AnimateFaces();

@@ -4,6 +4,8 @@
 #include "display.hpp"
 #include "textures.hpp"
 
+#include "../parallel.hpp"
+
 
 
 #include <algorithm>
@@ -14,6 +16,7 @@ namespace game::hires {
 
 Frame rendered, shown;
 float view_tan = 1;
+float view_pitch = 0;
 
 namespace {
 
@@ -158,8 +161,9 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
     static std::vector<float> depth; // wall height drawn in each column (FF6126)
     depth.assign(size_t(w), 0.0f);
     auto col_of = [&](int x) { return c0 + (float(x) + 0.5f) / (2 * k); };
-    auto row_of = [&](int y) { return 40 + (float(y) + 0.5f - float(h) / 2) / k; };
-    auto y_of = [&](float row) { return float(h) / 2 + (row - 40) * k; };
+    const float pitch = view_pitch;
+    auto row_of = [&](int y) { return 40 - pitch + (float(y) + 0.5f - float(h) / 2) / k; };
+    auto y_of = [&](float row) { return float(h) / 2 + (row - 40 + pitch) * k; };
     // The FF6226 gradient without its dither: each row's 2x2 pattern (two
     // columns of two pixels) averaged, then blurred over neighbouring rows.
     float avg[0x50][3], grad[0x50][3];
@@ -213,12 +217,17 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
     Xf levels[9];
     for (int d = 0; d < 8; d++) levels[d] = textures::compose(effect, textures::shade(shades + (f.shade + 7 - d) * 0x100));
     levels[8] = effect;
+    const uint8_t* sprite_shades = assets::hex("render/sprite_shade.txt").data();
 
+    // Screen columns [left, right); each thread has its own range.
+    auto columns = [&](int left, int right) {
     for (const Cmd& c : f.cmds) {
         switch (c.kind) {
         case Cmd::Wall: {
             int x0, x1;
             x_range(c.xa, c.xb, x0, x1);
+            x0 = std::max(x0, left);
+            x1 = std::min(x1, right);
             for (int x = x0; x < x1; x++) {
                 float col = col_of(x);
                 float t = c.xb > c.xa ? (col - c.xa) / (c.xb - c.xa) : 0;
@@ -231,8 +240,8 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
                 float fx = std::clamp(u / 2, 0.0f, 127.99f);
                 int strip = int(fx / 32);
                 const uint16_t* entry = st.faces + c.strip + strip * 2;
-                textures::Block top = textures::block(textures::kWalls, int16_t(entry[0]));
-                textures::Block bottom = textures::block(textures::kWalls, int16_t(entry[1]));
+                textures::Block top = textures::block(textures::kWalls, int16_t(entry[0]), wh / 2 * k);
+                textures::Block bottom = textures::block(textures::kWalls, int16_t(entry[1]), wh / 2 * k);
                 float bx = fx - float(strip * 32);
                 bool lit = int(col) >= c.lit_a && int(col) < c.lit_b;
                 float level = c.shaded && !lit ? shade_level(wh) : 8;
@@ -259,6 +268,8 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
         case Cmd::Portal: {
             int x0, x1;
             x_range(c.xa, c.xb, x0, x1);
+            x0 = std::max(x0, left);
+            x1 = std::min(x1, right);
             for (int x = x0; x < x1; x++) {
                 float col = col_of(x);
                 float t = c.xb > c.xa ? (col - c.xa) / (c.xb - c.xa) : 0;
@@ -273,17 +284,16 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
             break;
         }
         case Cmd::Fill:
-            for (int x = 0; x < w; x++)
+            for (int x = left; x < right; x++)
                 if (depth[x] == 0)
                     for (int y = 0; y < h; y++) out[y * w + x] = background(true, row_of(y));
             break;
         case Cmd::Sprite: {
             if (c.fw <= 0 || c.fh <= 0) break;
             float sx = (c.fx - c0) * 2 * k, sw = c.fw * 2 * k, sy = y_of(c.fy), sh = c.fh * k;
-            int x0 = std::max(0, int(sx + 0.5f)), x1 = std::min(w, int(sx + sw + 0.5f));
+            int x0 = std::max(left, int(sx + 0.5f)), x1 = std::min(right, int(sx + sw + 0.5f));
             int y0 = std::max(0, int(sy + 0.5f)), y1 = std::min(h, int(sy + sh + 0.5f));
-            textures::Block b = textures::block(c.sheet, c.block);
-            const uint8_t* sprite_shades = assets::hex("render/sprite_shade.txt").data();
+            textures::Block b = textures::block(c.sheet, c.block, std::max(sw, sh));
             Xf shaded = textures::compose(effect, textures::shade(sprite_shades + c.shades * 0x100));
             Xf lit = textures::compose(effect, textures::shade(sprite_shades));
             for (int x = x0; x < x1; x++) {
@@ -302,6 +312,8 @@ void draw(uint32_t* out, int w, int h, const uint32_t* pal) {
         }
         }
     }
+    };
+    parallel_ranges(w, columns);
 }
 
 bool pixel_set(float col, float row) {
@@ -331,7 +343,7 @@ bool pixel_set(float col, float row) {
                 break;
             }
             uint16_t entry = st.faces[c.strip + strip * 2 + (v < 32 ? 0 : 1)];
-            textures::Block b = textures::block(textures::kWalls, int16_t(entry));
+            textures::Block b = textures::original(textures::kWalls, int16_t(entry));
             float by = v < 32 ? v : v - 32, bx = fx - float(strip * 32);
             set = b.px[int(by * float(b.size) / 32) * b.size + int(bx * float(b.size) / 32)] != 0;
             break;
@@ -351,7 +363,7 @@ bool pixel_set(float col, float row) {
         case Cmd::Sprite: {
             if (c.fw <= 0 || c.fh <= 0 || c.fscale < depth) break;
             if (col < c.fx || col >= c.fx + c.fw || row < c.fy || row >= c.fy + c.fh) break;
-            textures::Block b = textures::block(c.sheet, c.block);
+            textures::Block b = textures::original(c.sheet, c.block);
             int px = std::clamp(int((col - c.fx) / c.fw * float(b.size)), 0, b.size - 1);
             if (c.mirror) px = b.size - 1 - px;
             int py = std::clamp(int((row - c.fy) / c.fh * float(b.size)), 0, b.size - 1);

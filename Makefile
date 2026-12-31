@@ -4,7 +4,7 @@ WIN_DEPS := $(BUILD)/win-deps
 SDL3_VER := 3.4.20
 SDL3_WIN := $(WIN_DEPS)/SDL3-$(SDL3_VER)/x86_64-w64-mingw32
 
-.PHONY: all zt win clean
+.PHONY: all zt hd win clean
 
 all: zt
 
@@ -13,6 +13,11 @@ $(BUILD)/CMakeCache.txt:
 
 zt: | $(BUILD)/CMakeCache.txt
 	cmake --build $(BUILD) -j --target zt
+
+# Upscaled wall and sprite sheets, from the originals.
+hd: | $(BUILD)/CMakeCache.txt
+	cmake --build $(BUILD) -j --target upscale
+	$(BUILD)/upscale data
 
 $(SDL3_WIN):
 	mkdir -p $(WIN_DEPS)

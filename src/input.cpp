@@ -34,8 +34,10 @@ void Input::handle_event(const SDL_Event& e) {
         taps_ |= key_button(e.key.scancode);
         action_taps_ |= key_action(e.key.scancode);
     }
-    if (e.type == SDL_EVENT_MOUSE_MOTION)
+    if (e.type == SDL_EVENT_MOUSE_MOTION) {
         mouse_x_ += e.motion.xrel;
+        mouse_y_ += e.motion.yrel;
+    }
     uint8_t mb = 0;
     if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP)
         mb = e.button.button == SDL_BUTTON_LEFT ? ACTION_FIRE : e.button.button == SDL_BUTTON_RIGHT ? ACTION_ITEM : 0;
@@ -84,6 +86,8 @@ void Input::update() {
         if (lx > 16000) actions_ |= ACTION_STRAFE_RIGHT;
         Sint16 rx = axis(SDL_GAMEPAD_AXIS_RIGHTX);
         if (rx < -8000 || rx > 8000) mouse_x_ += float(rx) / 32767 * 20;
+        Sint16 ry = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+        if (ry < -8000 || ry > 8000) mouse_y_ += float(ry) / 32767 * 12;
         if (b(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) actions_ |= ACTION_JUMP;
         if (b(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) actions_ |= ACTION_CROUCH;
         if (axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) actions_ |= ACTION_ITEM;
@@ -91,6 +95,12 @@ void Input::update() {
         if (b(SDL_GAMEPAD_BUTTON_BACK)) actions_ |= ACTION_MAP;
         if (b(SDL_GAMEPAD_BUTTON_START)) actions_ |= ACTION_START;
     }
+}
+
+float Input::take_mouse_y() {
+    float y = mouse_y_;
+    mouse_y_ = 0;
+    return y;
 }
 
 float Input::take_mouse_x() {
