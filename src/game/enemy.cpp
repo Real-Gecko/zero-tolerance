@@ -323,7 +323,11 @@ void DrawEnemySprite(Enemy* a0, uint16_t d0, uint16_t d2, int16_t col, uint16_t 
         uint16_t speed = Distance(vx, vy);
         if (speed >= 4) {
             a0->walk = uint16_t(a0->walk + speed);
-            part = kAnimPart[frames - 1][(s16(a0->walk) >> 3) & 0x1F];
+            uint16_t step = (s16(a0->walk) >> 3) & 0x1F;
+            // PC: kAnimPart has no rows for more than 6 walking frames (the
+            // alien dog's charges have 7 and 8): those are spread evenly over
+            // the cycle, instead of reading past the table.
+            part = frames <= 6 ? kAnimPart[frames - 1][step] : uint16_t(1 + step * frames / 32);
         }
     }
     st.sprite_scale = scale;
